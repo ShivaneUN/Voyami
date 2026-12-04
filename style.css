@@ -361,11 +361,11 @@ body.edition .edition-zone { display: flex; }
 .com-erreur { margin: 0; font-size: 13px; color: var(--danger); }
 .com-erreur:empty { display: none; }
 
-/* Bouton Organisateur, en haut à gauche */
-.orga { position: relative; margin-bottom: 4px; }
+/* Bouton Organisateur, en haut à droite */
+.orga { position: absolute; top: 10px; right: 14px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; }
 .orga[hidden] { display: none; }
 .orga-bouton { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px 0 8px; border: 1px solid #e8dccb; border-radius: 980px; background: #fff; color: var(--texte-doux); font-size: 12px; font-weight: 600; }
-.orga-form { display: flex; gap: 8px; margin-top: 8px; max-width: 360px; }
+.orga-form { display: flex; gap: 8px; margin-top: 8px; width: min(340px, calc(100vw - 28px)); padding: 8px; background: #fff; border-radius: 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14); }
 .orga-form[hidden] { display: none; }
 .orga-form .saisie { flex: 1 1 auto; min-width: 0; height: 40px; font-size: 15px; }
 .orga-etat { margin: 4px 0 0; font-size: 13px; color: var(--danger); }
@@ -479,4 +479,26 @@ body.vis-ouverte { overflow: hidden; }
   .vis-scene { padding: 0 70px; }
   .vis-prec { left: 16px; }
   .vis-suiv { right: 16px; }
+}
+
+/* ==========================================================
+   EN-TÊTE : titre centré, petits boutons
+   ========================================================== */
+.entete { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; padding-top: 50px; }
+.entete-titre { grid-column: 2; text-align: center; }
+.entete .commandes { grid-column: 3; justify-self: end; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.entete .compteur { height: 36px; padding: 0 3px 0 10px; }
+.entete .compteur button { width: 28px; height: 28px; font-size: 15px; }
+.entete .compteur output { min-width: 20px; font-size: 14px; }
+.entete .compteur label { font-size: 12px; }
+.entete .bouton { height: 36px; padding: 0 14px; font-size: 13px; }
+.orga-etat { text-align: right; }
+.dock .compteur { height: 44px; }
+.dock .compteur button { width: 34px; height: 34px; font-size: 16px; }
+.dock .bouton { height: 44px; font-size: 13px; }
+.partage-sous-titre { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--texte-doux); }
+.partage-avec-lien .partage-sous-titre + .partage-ligne { border-top: 0; padding-top: 0; }
+@media (max-width: 899px) {
+  .entete { grid-template-columns: minmax(0, 1fr); padding-top: 48px; }
+  .entete-titre { grid-column: 1; }
 }

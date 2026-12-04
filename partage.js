@@ -45,12 +45,15 @@
               <span class="partage-url"></span>
               <button type="button" class="bouton fonce petit" data-copier>Copier</button>
             </div>
+          </div>
+          <div class="partage-avec-lien">
+            <p class="partage-sous-titre">Ce que voient les visiteurs</p>
             <div class="partage-ligne">
               <span id="pPrix">Afficher les prix</span>
               <button type="button" class="interrupteur" role="switch" aria-labelledby="pPrix" data-prix><span></span></button>
             </div>
             <div class="partage-ligne">
-              <span id="pBudget">Afficher le budget en bas</span>
+              <span id="pBudget">Afficher le budget total</span>
               <button type="button" class="interrupteur" role="switch" aria-labelledby="pBudget" data-budget><span></span></button>
             </div>
           </div>

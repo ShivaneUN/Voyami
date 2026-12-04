@@ -20,19 +20,7 @@
   <!-- ============== MODE LECTURE ============== -->
   <div class="lecture lecture-zone">
     <header class="entete">
-      <div>
-        <div class="orga" id="orga" hidden>
-          <button type="button" class="orga-bouton" id="orgaBouton" aria-expanded="false">
-            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="3" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M2.5 14.5c.8-3 3-4.3 5.5-4.3s4.7 1.3 5.5 4.3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
-            <span id="orgaTexte">Organisateur</span>
-          </button>
-          <form class="orga-form" id="orgaForm" hidden>
-            <label class="cache-texte" for="orgaMdp">Mot de passe</label>
-            <input class="saisie" type="password" id="orgaMdp" placeholder="Mot de passe" required autocomplete="current-password">
-            <button type="submit" class="bouton fonce petit">Se connecter</button>
-          </form>
-          <p class="orga-etat" id="orgaEtat" aria-live="polite"></p>
-        </div>
+      <div class="entete-titre">
         <p class="marque">Voyami <a class="seul-orga lien-mes-voyages" href="accueil.html">Mes voyages ›</a></p>
         <h1 id="titreVoyage">Cambodge</h1>
         <p id="resume"></p>
@@ -46,6 +34,18 @@
         </div>
         <button type="button" class="bouton clair seul-orga" data-partager>Partager</button>
         <button type="button" class="bouton clair" data-modifier>Modifier le voyage</button>
+      </div>
+      <div class="orga" id="orga" hidden>
+        <button type="button" class="orga-bouton" id="orgaBouton" aria-expanded="false">
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="3" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M2.5 14.5c.8-3 3-4.3 5.5-4.3s4.7 1.3 5.5 4.3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+          <span id="orgaTexte">Organisateur</span>
+        </button>
+        <form class="orga-form" id="orgaForm" hidden>
+          <label class="cache-texte" for="orgaMdp">Mot de passe</label>
+          <input class="saisie" type="password" id="orgaMdp" placeholder="Mot de passe" required autocomplete="current-password">
+          <button type="submit" class="bouton fonce petit">Se connecter</button>
+        </form>
+        <p class="orga-etat" id="orgaEtat" aria-live="polite"></p>
       </div>
     </header>
 
