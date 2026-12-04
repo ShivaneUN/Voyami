@@ -5,7 +5,7 @@
 (function () {
   if (!window.Nuage) return; // le bouton n'apparaît que pour l'organisateur
   const MODES = [["prive", "Privé"], ["lien", "Avec le lien"], ["public", "Public"]];
-  let boite = null, mode = "public", prix = true, dernierFocus = null;
+  let boite = null, mode = "public", prix = true, budget = true, dernierFocus = null;
 
   const lien = () => location.origin + location.pathname + "?v=" + encodeURIComponent(SLUG_VOYAGE);
 
@@ -13,14 +13,15 @@
     boite.querySelector("[data-modes]").innerHTML = MODES.map(([v, t]) =>
       `<button type="button" role="radio" aria-checked="${v === mode}" data-mode="${v}">${t}</button>`).join("");
     boite.querySelector("[data-avec-lien]").hidden = mode === "prive";
-    const inter = boite.querySelector("[data-prix]");
-    inter.setAttribute("aria-checked", String(prix));
+    boite.querySelector("[data-prix]").setAttribute("aria-checked", String(prix));
+    boite.querySelector("[data-budget]").setAttribute("aria-checked", String(budget));
   }
 
   function ouvrir(ev) {
     dernierFocus = ev && ev.currentTarget;
     mode = INFO_VOYAGE.visibilite || "public";
     prix = INFO_VOYAGE.afficher_prix !== false;
+    budget = INFO_VOYAGE.afficher_budget !== false;
     boite = document.createElement("div");
     boite.className = "fenetre-voile";
     boite.innerHTML = `
@@ -48,6 +49,10 @@
               <span id="pPrix">Afficher les prix</span>
               <button type="button" class="interrupteur" role="switch" aria-labelledby="pPrix" data-prix><span></span></button>
             </div>
+            <div class="partage-ligne">
+              <span id="pBudget">Afficher le budget en bas</span>
+              <button type="button" class="interrupteur" role="switch" aria-labelledby="pBudget" data-budget><span></span></button>
+            </div>
           </div>
           <p class="partage-erreur" role="alert"></p>
           <button type="button" class="lien-texte danger" data-supprimer>Supprimer ce voyage</button>
@@ -64,6 +69,7 @@
       const m = e.target.closest("[data-mode]");
       if (m) { mode = m.dataset.mode; dessiner(); return; }
       if (e.target.closest("[data-prix]")) { prix = !prix; dessiner(); return; }
+      if (e.target.closest("[data-budget]")) { budget = !budget; dessiner(); return; }
       const c = e.target.closest("[data-copier]");
       if (c) {
         try { await navigator.clipboard.writeText(lien()); c.textContent = "Copié"; }
@@ -85,8 +91,8 @@
   async function enregistrer() {
     const titre = boite.querySelector("#pNom").value.trim().slice(0, 80) || INFO_VOYAGE.titre || "Voyage";
     try {
-      await Nuage.majVoyage(SLUG_VOYAGE, { titre, visibilite: mode, afficher_prix: prix });
-      INFO_VOYAGE = { titre, visibilite: mode, afficher_prix: prix };
+      await Nuage.majVoyage(SLUG_VOYAGE, { titre, visibilite: mode, afficher_prix: prix, afficher_budget: budget });
+      INFO_VOYAGE = { titre, visibilite: mode, afficher_prix: prix, afficher_budget: budget };
       fermer();
       dessinerTout();
     } catch (x) {

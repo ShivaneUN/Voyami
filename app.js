@@ -13,7 +13,7 @@ const MOIS_LONGS = ["janvier", "février", "mars", "avril", "mai", "juin", "juil
 
 // Le voyage à afficher : index.html?v=cambodge (sans ?v= : le Cambodge)
 const SLUG_VOYAGE = (new URLSearchParams(location.search).get("v") || "cambodge").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 60) || "cambodge";
-let INFO_VOYAGE = { titre: "Cambodge", visibilite: "public", afficher_prix: true }; // réglages de partage (en ligne)
+let INFO_VOYAGE = { titre: "Cambodge", visibilite: "public", afficher_prix: true, afficher_budget: true }; // réglages de partage (en ligne)
 let choixManuel = false; // l'utilisateur a déjà choisi une étape
 
 let VOYAGE = null;   // le voyage affiché
@@ -121,7 +121,7 @@ async function chargerVoyage() {
       const v = await Nuage.lireVoyage(SLUG_VOYAGE);
       if (v && v.prive) return null; // voyage privé : introuvable pour les visiteurs
       if (v) {
-        INFO_VOYAGE = { titre: v.titre, visibilite: v.visibilite, afficher_prix: v.afficher_prix };
+        INFO_VOYAGE = { titre: v.titre, visibilite: v.visibilite, afficher_prix: v.afficher_prix, afficher_budget: v.afficher_budget !== false };
         return normaliser(v.donnees && v.donnees.etapes ? v.donnees : { etapes: [] });
       }
       // Première fois : l'organisateur met en ligne le voyage du Cambodge
@@ -326,7 +326,9 @@ function fermerFiche() {
 function dessinerTout() {
   if (choisie >= VOYAGE.etapes.length) choisie = Math.max(0, VOYAGE.etapes.length - 1);
   const nuage = window.Nuage && Nuage.actif;
-  document.body.classList.toggle("sans-prix", !!nuage && !INFO_VOYAGE.afficher_prix && !Nuage.organisateur);
+  const visiteur = !!nuage && !Nuage.organisateur;
+  document.body.classList.toggle("sans-prix", visiteur && !INFO_VOYAGE.afficher_prix);
+  document.body.classList.toggle("sans-budget", visiteur && INFO_VOYAGE.afficher_budget === false);
   dessinerTitre();
   dessinerAujourdhui();
   dessinerResume();

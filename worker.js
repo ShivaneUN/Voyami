@@ -35,6 +35,8 @@ async function preparer(db) {
     db.prepare(`CREATE INDEX IF NOT EXISTS commentaires_etape ON commentaires(etape)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS tentatives (ip TEXT NOT NULL, quand INTEGER NOT NULL)`)
   ]);
+  // Ajout du réglage « afficher le budget » (bases créées avant ce réglage)
+  try { await db.prepare("ALTER TABLE voyages ADD COLUMN afficher_budget INTEGER NOT NULL DEFAULT 1").run(); } catch (e) { /* déjà là */ }
   tablesPretes = true;
 }
 
@@ -86,7 +88,7 @@ async function voyageVisible(db, slug, orga) {
 function versVoyage(r) {
   let donnees = {};
   try { donnees = JSON.parse(r.donnees); } catch (e) {}
-  return { slug: r.slug, titre: r.titre, donnees, visibilite: r.visibilite, afficher_prix: !!r.afficher_prix, modifie_le: r.modifie_le };
+  return { slug: r.slug, titre: r.titre, donnees, visibilite: r.visibilite, afficher_prix: !!r.afficher_prix, afficher_budget: r.afficher_budget !== 0, modifie_le: r.modifie_le };
 }
 
 // ---------- Les routes /api ----------
@@ -178,6 +180,7 @@ async function api(requete, env, url) {
         }
         if (c.visibilite !== undefined) { if (!VISIBILITES.includes(c.visibilite)) return erreur("Visibilité invalide"); champs.push("visibilite = ?"); valeurs.push(c.visibilite); }
         if (c.afficher_prix !== undefined) { champs.push("afficher_prix = ?"); valeurs.push(c.afficher_prix ? 1 : 0); }
+        if (c.afficher_budget !== undefined) { champs.push("afficher_budget = ?"); valeurs.push(c.afficher_budget ? 1 : 0); }
         if (!champs.length) return json({ ok: true });
         champs.push("modifie_le = ?"); valeurs.push(maintenant());
         const r = await db.prepare(`UPDATE voyages SET ${champs.join(", ")} WHERE slug = ?`).bind(...valeurs, slug).run();

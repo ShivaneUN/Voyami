@@ -58,7 +58,7 @@
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 5.5V4a3 3 0 0 1 6 0v1.5M2.5 5.5h7v5h-7z" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linejoin="round"/></svg>${p.privee ? "Privée" : ""}
           </button>` : "";
         return `<div class="photo${on ? " epinglee" : ""}${p.privee ? " privee" : ""}">
-          <button type="button" class="photo-btn" data-epingler="${esc(p.id)}" aria-pressed="${on}" aria-label="${on ? "Photo épinglée, toucher pour retirer" : "Épingler cette photo au commentaire"}">
+          <button type="button" class="photo-btn" data-voir="${esc(p.id)}" aria-label="Voir la photo en grand${on ? " (épinglée à ton commentaire)" : ""}">
             <img src="${esc(Nuage.urlPhoto(p.id))}" alt="" loading="lazy">
           </button>${outils}
         </div>`;
@@ -118,7 +118,7 @@
     ul.innerHTML = coms.map((c) => {
       const p = c.photo_id && photos.find((x) => x.id === c.photo_id && !x.privee);
       const suppr = Nuage.organisateur || mes[c.id] ? `<button type="button" class="com-suppr" data-suppr-com="${esc(c.id)}" aria-label="Supprimer ce commentaire"><span>${croix("#b91c1c")}</span></button>` : "";
-      const vignette = p ? `<a class="com-photo" href="${esc(Nuage.urlPhoto(p.id))}" target="_blank" rel="noopener" aria-label="Voir la photo épinglée"><img src="${esc(Nuage.urlPhoto(p.id))}" alt="" loading="lazy"></a>` : "";
+      const vignette = p ? `<a class="com-photo" href="${esc(Nuage.urlPhoto(p.id))}" data-voir="${esc(p.id)}" aria-label="Voir la photo épinglée en grand"><img src="${esc(Nuage.urlPhoto(p.id))}" alt="" loading="lazy"></a>` : "";
       return `<li class="com">${suppr}
         <div class="com-texte"><p><strong>${esc(c.nom)}</strong> <small>· ${ilYa(c.cree_le)}</small></p><p>${esc(c.texte)}</p></div>${vignette}
       </li>`;
@@ -161,9 +161,11 @@
 
   // ---------- L'organisateur : connexion par mot de passe ----------
   function majOrganisateur() {
-    $("orgaBouton").textContent = Nuage.organisateur ? "Se déconnecter" : "Organisateur";
-    $("orgaEtat").textContent = Nuage.organisateur ? "Connecté en organisateur" : "";
+    $("orga").hidden = false; // le bouton n'apparaît que si Cloudflare répond
+    $("orgaTexte").textContent = Nuage.organisateur ? "Se déconnecter" : "Organisateur";
+    $("orgaEtat").textContent = "";
     $("orgaForm").hidden = true;
+    $("orgaBouton").setAttribute("aria-expanded", "false");
   }
 
   // ---------- Afficher l'étape (appelé par app.js) ----------
@@ -201,31 +203,117 @@
       photos = await chargerPhotos(etapeCle); dessinerPhotos(); rafraichirComs();
       return;
     }
-    const pin = ev.target.closest("[data-epingler]");
-    if (pin) {
-      const p = photos.find((x) => x.id === pin.dataset.epingler);
-      if (!p || p.privee) return; // une photo privée ne s'épingle pas
-      epinglee = epinglee === p.id ? null : p.id;
-      dessinerPhotos();
-      if (epinglee) $("comTexte").focus({ preventScroll: true });
-    }
+    const voir = ev.target.closest("[data-voir]");
+    if (voir) ouvrirVisionneuse(voir.dataset.voir, voir);
   });
   $("albumFichiers").addEventListener("change", (ev) => { const f = ev.target.files; if (f && f.length) ajouterPhotos(f); ev.target.value = ""; });
   $("comRetirer").addEventListener("click", () => { epinglee = null; dessinerPhotos(); });
   $("comForm").addEventListener("submit", publier);
   $("coms").addEventListener("click", (ev) => {
+    const voir = ev.target.closest("[data-voir]");
+    if (voir) { ev.preventDefault(); ouvrirVisionneuse(voir.dataset.voir, voir); return; }
     const b = ev.target.closest("[data-suppr-com]");
     if (b && confirm("Supprimer ce commentaire ?")) supprimerCom(b.dataset.supprCom);
   });
   $("orgaBouton").addEventListener("click", async () => {
     if (Nuage.organisateur) { try { await Nuage.seDeconnecter(); } catch (e) {} return; }
     $("orgaForm").hidden = !$("orgaForm").hidden;
+    $("orgaBouton").setAttribute("aria-expanded", String(!$("orgaForm").hidden));
     if (!$("orgaForm").hidden) $("orgaMdp").focus();
   });
   $("orgaForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     try { await Nuage.seConnecter($("orgaMdp").value); }
     catch (e) { $("orgaEtat").textContent = e.message; }
+  });
+
+  // ---------- La photo en grand (visionneuse) ----------
+  let visIndex = 0, visDernierFocus = null, etapeNom = "";
+  const vis = $("visionneuse");
+  function visDessiner() {
+    const p = photos[visIndex];
+    if (!p) return fermerVisionneuse();
+    $("visImg").src = Nuage.urlPhoto(p.id);
+    $("visImg").alt = "Photo " + (visIndex + 1) + " de " + etapeNom;
+    $("visEtape").textContent = etapeNom;
+    $("visPos").textContent = (visIndex + 1) + " sur " + photos.length;
+    const plusieurs = photos.length > 1;
+    $("visPrec").hidden = !plusieurs;
+    $("visSuiv").hidden = !plusieurs;
+    $("visVignettes").hidden = !plusieurs;
+    $("visVignettes").innerHTML = photos.map((x, k) =>
+      `<button type="button" class="vis-vignette${k === visIndex ? " active" : ""}" data-k="${k}" aria-label="Voir la photo ${k + 1}"${k === visIndex ? ' aria-current="true"' : ""}><img src="${esc(Nuage.urlPhoto(x.id))}" alt="" loading="lazy"></button>`).join("");
+    const active = $("visVignettes").querySelector(".active");
+    if (active) active.scrollIntoView({ block: "nearest", inline: "center" });
+    // Épingler : pas pour une photo privée
+    const on = epinglee === p.id;
+    $("visEpingler").hidden = !!p.privee;
+    $("visEpingler").classList.toggle("on", on);
+    $("visEpinglerTexte").textContent = on ? "Épinglée à mon commentaire" : "Épingler à mon commentaire";
+    // On charge à l'avance les photos d'à côté
+    [visIndex - 1, visIndex + 1].forEach((k) => { const q = photos[(k + photos.length) % photos.length]; if (q) new Image().src = Nuage.urlPhoto(q.id); });
+  }
+  function ouvrirVisionneuse(id, declencheur) {
+    const k = photos.findIndex((x) => x.id === id);
+    if (k < 0) return;
+    visIndex = k;
+    visDernierFocus = declencheur || document.activeElement;
+    etapeNom = (enAttente && enAttente.nom) || "";
+    vis.hidden = false;
+    document.body.classList.add("vis-ouverte");
+    visDessiner();
+    $("visFermer").focus({ preventScroll: true });
+  }
+  function fermerVisionneuse() {
+    if (vis.hidden) return;
+    vis.hidden = true;
+    document.body.classList.remove("vis-ouverte");
+    if (visDernierFocus && document.contains(visDernierFocus)) visDernierFocus.focus({ preventScroll: true });
+  }
+  function aller(pas) {
+    if (photos.length < 2) return;
+    visIndex = (visIndex + pas + photos.length) % photos.length;
+    visDessiner();
+  }
+  $("visFermer").addEventListener("click", fermerVisionneuse);
+  $("visPrec").addEventListener("click", () => aller(-1));
+  $("visSuiv").addEventListener("click", () => aller(1));
+  $("visVignettes").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-k]");
+    if (b) { visIndex = +b.dataset.k; visDessiner(); }
+  });
+  $("visScene").addEventListener("click", (ev) => { if (ev.target === $("visScene")) fermerVisionneuse(); });
+  $("visEpingler").addEventListener("click", () => {
+    const p = photos[visIndex];
+    if (!p || p.privee) return;
+    epinglee = epinglee === p.id ? null : p.id;
+    dessinerPhotos();
+    if (epinglee) { fermerVisionneuse(); $("comTexte").focus(); } else visDessiner();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (vis.hidden) return;
+    if (ev.key === "Escape") { ev.preventDefault(); fermerVisionneuse(); }
+    else if (ev.key === "ArrowLeft") { ev.preventDefault(); aller(-1); }
+    else if (ev.key === "ArrowRight") { ev.preventDefault(); aller(1); }
+    else if (ev.key === "Tab") { // on reste dans la fenêtre
+      const f = [...vis.querySelectorAll("button:not([hidden])")].filter((b) => b.offsetParent !== null);
+      if (!f.length) return;
+      const i = f.indexOf(document.activeElement);
+      if (ev.shiftKey && i <= 0) { ev.preventDefault(); f[f.length - 1].focus(); }
+      else if (!ev.shiftKey && i === f.length - 1) { ev.preventDefault(); f[0].focus(); }
+    }
+  });
+  // Glisser le doigt à gauche / à droite (pas pendant un zoom à deux doigts)
+  let debutX = null, debutY = 0;
+  $("visScene").addEventListener("touchstart", (ev) => {
+    debutX = ev.touches.length === 1 && !(window.visualViewport && window.visualViewport.scale > 1.05) ? ev.touches[0].clientX : null;
+    debutY = ev.touches[0].clientY;
+  }, { passive: true });
+  $("visScene").addEventListener("touchend", (ev) => {
+    if (debutX === null) return;
+    const dx = ev.changedTouches[0].clientX - debutX, dy = ev.changedTouches[0].clientY - debutY;
+    debutX = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) aller(dx < 0 ? 1 : -1);
   });
 
   // ---------- Lancement ----------

@@ -361,11 +361,14 @@ body.edition .edition-zone { display: flex; }
 .com-erreur { margin: 0; font-size: 13px; color: var(--danger); }
 .com-erreur:empty { display: none; }
 
-.orga { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--trait); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.orga .lien-texte { padding: 0; font-size: 13px; font-weight: 500; color: var(--texte-doux); }
-.orga-form { display: flex; gap: 8px; width: 100%; }
+/* Bouton Organisateur, en haut à gauche */
+.orga { position: relative; margin-bottom: 4px; }
+.orga[hidden] { display: none; }
+.orga-bouton { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px 0 8px; border: 1px solid #e8dccb; border-radius: 980px; background: #fff; color: var(--texte-doux); font-size: 12px; font-weight: 600; }
+.orga-form { display: flex; gap: 8px; margin-top: 8px; max-width: 360px; }
+.orga-form[hidden] { display: none; }
 .orga-form .saisie { flex: 1 1 auto; min-width: 0; height: 40px; font-size: 15px; }
-.orga-etat { margin: 0; font-size: 13px; color: var(--texte-doux); }
+.orga-etat { margin: 4px 0 0; font-size: 13px; color: var(--danger); }
 .orga-etat:empty { display: none; }
 
 /* ==========================================================
@@ -379,6 +382,10 @@ a.marque { display: inline-block; text-decoration: none; }
 body.organisateur .seul-orga { display: inline-flex !important; }
 body.nuage:not(.organisateur) [data-modifier] { display: none !important; }
 body.nuage-attente [data-modifier] { visibility: hidden; }
+
+/* Pour les visiteurs : pas de nombre de personnes, budget caché si réglé ainsi */
+body.nuage:not(.organisateur) .compteur { display: none !important; }
+body.sans-budget .budget { display: none !important; }
 
 /* Prix cachés pour les visiteurs */
 body.sans-prix .budget, body.sans-prix .compteur, body.sans-prix .hotel-prix, body.sans-prix .act-prix { display: none !important; }
@@ -442,3 +449,34 @@ body.accueil { min-height: 100vh; }
 .acc-infos strong { font-size: 18px; letter-spacing: -0.02em; }
 .acc-infos small { font-size: 13px; color: var(--texte-doux); }
 .acc-infos .acc-prix { color: var(--gratuit); font-weight: 600; }
+
+/* ==========================================================
+   PHOTO EN GRAND (visionneuse)
+   ========================================================== */
+body.vis-ouverte { overflow: hidden; }
+.visionneuse { position: fixed; inset: 0; z-index: 3000; background: #111; color: #fff; display: flex; flex-direction: column; }
+.visionneuse[hidden], .visionneuse [hidden] { display: none !important; }
+.vis-haut { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) 12px 8px; flex-shrink: 0; }
+.vis-titre { display: flex; flex-direction: column; align-items: center; min-width: 0; text-align: center; }
+.vis-titre strong { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60vw; }
+.vis-titre small { font-size: 13px; color: #c9c9c9; }
+.vis-place { width: 44px; flex-shrink: 0; }
+.vis-rond { width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.14); display: flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer; }
+.vis-rond:hover { background: rgba(255, 255, 255, 0.24); }
+.vis-scene { position: relative; flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 4px; touch-action: pan-y pinch-zoom; }
+.vis-scene img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; user-select: none; -webkit-user-drag: none; }
+.vis-prec, .vis-suiv { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(0, 0, 0, 0.45); }
+.vis-prec { left: 10px; }
+.vis-suiv { right: 10px; }
+.vis-vignettes { display: flex; gap: 6px; padding: 12px; overflow-x: auto; flex-shrink: 0; justify-content: safe center; scrollbar-width: none; }
+.vis-vignette { width: 48px; height: 48px; flex-shrink: 0; padding: 0; border: 0; border-radius: 10px; overflow: hidden; opacity: 0.55; background: #333; cursor: pointer; }
+.vis-vignette img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vis-vignette.active { opacity: 1; box-shadow: 0 0 0 3px #fff inset; outline: 3px solid #fff; outline-offset: -3px; }
+.vis-bas { padding: 0 16px calc(18px + env(safe-area-inset-bottom)); display: flex; justify-content: center; flex-shrink: 0; }
+.vis-epingler { width: 100%; max-width: 420px; height: 50px; border-radius: 980px; border: 0; background: var(--orange); color: #fff; font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+.vis-epingler.on { background: var(--or); color: var(--texte); }
+@media (min-width: 900px) {
+  .vis-scene { padding: 0 70px; }
+  .vis-prec { left: 16px; }
+  .vis-suiv { right: 16px; }
+}
