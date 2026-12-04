@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Voyami</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="description" content="Voyami : organisez vos voyages, partagez vos aventures, gardez vos souvenirs.">
+  <meta name="theme-color" content="#fbf6ee">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="accueil">
+  <header class="acc-entete">
+    <a class="acc-logo" href="index.html">‹ Voyami</a>
+    <button type="button" class="lien-texte" id="orgaBouton">Organisateur</button>
+  </header>
+
+  <form class="acc-connexion" id="orgaForm" hidden>
+    <label class="cache-texte" for="orgaMdp">Mot de passe</label>
+    <input class="saisie" type="password" id="orgaMdp" placeholder="Mot de passe" required autocomplete="current-password">
+    <button type="submit" class="bouton fonce petit">Se connecter</button>
+  </form>
+  <p class="acc-etat" id="orgaEtat" aria-live="polite"></p>
+
+  <main class="acc-corps">
+    <h1>Mes voyages, étape par étape.</h1>
+
+    <div class="acc-outils">
+      <label class="cache-texte" for="cherche">Chercher un voyage</label>
+      <input class="saisie" type="search" id="cherche" placeholder="Chercher un voyage…">
+      <button type="button" class="bouton fonce seul-orga" id="nouveau">+ Nouveau voyage</button>
+    </div>
+
+    <form class="acc-nouveau" id="formNouveau" hidden>
+      <h2>Nouveau voyage</h2>
+      <div class="champ">
+        <label for="nNom">Pays ou nom du voyage</label>
+        <input class="saisie" id="nNom" maxlength="80" required placeholder="Japon">
+      </div>
+      <div class="champ">
+        <label for="nDepart">Départ</label>
+        <input class="saisie" type="date" id="nDepart" required>
+      </div>
+      <div class="acc-nouveau-boutons">
+        <button type="button" class="bouton beige" id="nAnnuler">Annuler</button>
+        <button type="submit" class="bouton fonce">Créer et ajouter les étapes</button>
+      </div>
+      <p class="partage-erreur" id="nErreur" role="alert"></p>
+    </form>
+
+    <div class="acc-liste" id="liste" aria-live="polite"></div>
+  </main>
+
+  <script src="nuage.js"></script>
+  <script src="donnees.js"></script>
+  <script src="accueil.js"></script>
+</body>
+</html>

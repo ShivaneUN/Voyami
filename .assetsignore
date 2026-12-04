@@ -1,0 +1,10 @@
+# Fichiers qui ne doivent pas être servis comme pages du site
+.git
+.assetsignore
+wrangler.jsonc
+worker.js
+node_modules
+.wrangler
+*.sql
+*.md
+*.bat

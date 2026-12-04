@@ -1,0 +1,380 @@
+// ==========================================================
+//  APP.JS — l'affichage du voyage (mode lecture)
+//  Normalement tu n'as pas besoin d'y toucher : les textes,
+//  prix et liens sont dans donnees.js (ou dans le mode Modifier).
+// ==========================================================
+
+const CLE_VOYAGE = "voyageCambodgeNouveau_v1"; // ce que tu as modifié, gardé dans ce navigateur
+const CLE_PERS = "voyageCambodgePeople";       // le nombre de personnes (partagé avec l'ancienne version)
+const EUR_EN_RIELS = 4600;
+const COULEURS = ["#b45309", "#15803d", "#0f766e", "#1d4ed8", "#0e7490", "#be185d", "#b91c1c", "#6d28d9", "#a16207", "#4d7c0f"];
+const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const MOIS_LONGS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+
+// Le voyage à afficher : index.html?v=cambodge (sans ?v= : le Cambodge)
+const SLUG_VOYAGE = (new URLSearchParams(location.search).get("v") || "cambodge").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 60) || "cambodge";
+let INFO_VOYAGE = { titre: "Cambodge", visibilite: "public", afficher_prix: true }; // réglages de partage (en ligne)
+let choixManuel = false; // l'utilisateur a déjà choisi une étape
+
+let VOYAGE = null;   // le voyage affiché
+let choisie = 0;     // l'étape ouverte
+let personnes = 2;
+try { personnes = parseInt(localStorage.getItem(CLE_PERS), 10) || 2; } catch (e) {}
+
+// ---------- Petits outils ----------
+const $ = (id) => document.getElementById(id);
+const estTelephone = () => window.matchMedia("(max-width: 899px)").matches;
+
+// Protège le texte tapé par l'utilisateur avant de l'afficher
+function esc(t) {
+  return String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+// N'accepte que les vrais liens internet
+function lienSur(url) { return /^https?:\/\//i.test(String(url || "").trim()) ? String(url).trim() : ""; }
+function photoSure(url) { const u = String(url || "").trim(); return /^https?:\/\//i.test(u) || /^data:image\//i.test(u) ? u : ""; }
+
+function euros(n) {
+  n = Number(n) || 0;
+  return n.toLocaleString("fr-FR", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + " €";
+}
+function plage(a, b) {
+  return b && b > a ? euros(a).replace(" €", "") + "–" + euros(b) : euros(a);
+}
+// Couleur très claire à partir de la couleur d'une étape
+function teinte(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  if (!m) return "#f6ede1";
+  const n = parseInt(m[1], 16);
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(255 - (255 - v) * 0.14));
+  return "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+
+// ---------- Dates ----------
+function dateDepart(v) {
+  const p = String(v.depart || "").split("-").map(Number);
+  return p.length === 3 && p[0] ? new Date(p[0], p[1] - 1, p[2]) : new Date(2026, 11, 7);
+}
+function plusJours(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+// Pour chaque étape : date d'arrivée et de départ
+function datesEtapes(v) {
+  let d = dateDepart(v);
+  return v.etapes.map((e) => { const debut = d; d = plusJours(d, e.nuits); return { debut, fin: d }; });
+}
+function dateCourte(a, b) {
+  return a.getMonth() === b.getMonth()
+    ? a.getDate() + "–" + b.getDate() + " " + MOIS_COURTS[b.getMonth()]
+    : a.getDate() + " " + MOIS_COURTS[a.getMonth()] + "–" + b.getDate() + " " + MOIS_COURTS[b.getMonth()];
+}
+function dateLongue(a, b) {
+  return a.getMonth() === b.getMonth()
+    ? a.getDate() + " → " + b.getDate() + " " + MOIS_LONGS[b.getMonth()]
+    : a.getDate() + " " + MOIS_LONGS[a.getMonth()] + " → " + b.getDate() + " " + MOIS_LONGS[b.getMonth()];
+}
+function jourMois(d) { return d.getDate() + " " + MOIS_COURTS[d.getMonth()]; }
+
+// ---------- Budget ----------
+// Hôtels : prix × nuits (pour la chambre). Activités et transport : × personnes
+// (sauf une activité marquée « pour le groupe »).
+function calculerBudget(v, pers) {
+  let hotels = 0, actMin = 0, actMax = 0;
+  v.etapes.forEach((e) => {
+    const h = e.hotels.find((x) => x.choisi);
+    if (h) hotels += (Number(h.prix) || 0) * e.nuits;
+    e.activites.forEach((a) => {
+      if (a.inclus === false) return;
+      const fois = a.groupe ? 1 : pers;
+      const min = Number(a.min) || 0;
+      const max = Number(a.max) > min ? Number(a.max) : min;
+      actMin += min * fois; actMax += max * fois;
+    });
+  });
+  const transport = (Number(v.transportParPersonne) || 0) * pers;
+  return { hotels, actMin, actMax, transport, min: hotels + actMin + transport, max: hotels + actMax + transport };
+}
+
+// ---------- Chargement / enregistrement ----------
+// Remet chaque étape « en ordre » (champs manquants, nombres…)
+function normaliser(v) {
+  const n = JSON.parse(JSON.stringify(v || VOYAGE_PAR_DEFAUT));
+  n.depart = n.depart || VOYAGE_PAR_DEFAUT.depart;
+  n.transportParPersonne = Number(n.transportParPersonne) || 0;
+  n.etapes = (n.etapes || []).map((e, i) => ({
+    nom: e.nom || "Nouvelle étape",
+    nuits: Math.max(1, parseInt(e.nuits, 10) || 1),
+    couleur: e.couleur || COULEURS[i % COULEURS.length],
+    resume: e.resume || "",
+    lat: typeof e.lat === "number" ? e.lat : null,
+    lng: typeof e.lng === "number" ? e.lng : null,
+    photo: e.photo || "",
+    hotels: (e.hotels || []).map((h) => ({ nom: h.nom || "", prix: Number(h.prix) || 0, site: h.site || "", lien: h.lien || "", choisi: !!h.choisi })),
+    activites: (e.activites || []).map((a) => ({
+      nom: a.nom || "", min: Number(a.min) || 0, max: Number(a.max) || 0, groupe: !!a.groupe,
+      lien: a.lien || "", note: a.note || "", inclus: a.inclus !== false
+    }))
+  }));
+  return n;
+}
+async function chargerVoyage() {
+  // 0. En ligne (Cloudflare) : le voyage partagé, le même pour tout le monde
+  if (window.Nuage && await Nuage.pret) {
+    try {
+      const v = await Nuage.lireVoyage(SLUG_VOYAGE);
+      if (v && v.prive) return null; // voyage privé : introuvable pour les visiteurs
+      if (v) {
+        INFO_VOYAGE = { titre: v.titre, visibilite: v.visibilite, afficher_prix: v.afficher_prix };
+        return normaliser(v.donnees && v.donnees.etapes ? v.donnees : { etapes: [] });
+      }
+      // Première fois : l'organisateur met en ligne le voyage du Cambodge
+      if (Nuage.organisateur && SLUG_VOYAGE === "cambodge") {
+        let depart = VOYAGE_PAR_DEFAUT;
+        try { const g = localStorage.getItem(CLE_VOYAGE); if (g) depart = JSON.parse(g); } catch (e) {}
+        const donnees = normaliser(depart);
+        await Nuage.creerVoyage({ slug: "cambodge", titre: "Cambodge", donnees, visibilite: "public", afficher_prix: true });
+        return donnees;
+      }
+      if (SLUG_VOYAGE !== "cambodge") return null; // introuvable ou pas partagé
+      // Le Cambodge n'est pas encore en ligne : on montre la version du site
+      return normaliser(VOYAGE_PAR_DEFAUT);
+    } catch (e) { /* problème de connexion : on continue avec la version locale */ }
+  }
+  // 1. Ce que tu as modifié dans ce navigateur
+  try {
+    const garde = localStorage.getItem(CLE_VOYAGE);
+    if (garde) return normaliser(JSON.parse(garde));
+  } catch (e) {}
+  // 2. Le fichier voyage.json publié sur le site (s'il existe)
+  try {
+    const r = await fetch("voyage.json", { cache: "no-store" });
+    if (r.ok) return normaliser(await r.json());
+  } catch (e) {}
+  // 3. Les données de départ (donnees.js)
+  return normaliser(VOYAGE_PAR_DEFAUT);
+}
+function garderVoyage(v) {
+  if (window.Nuage && Nuage.actif) {
+    Nuage.majVoyage(SLUG_VOYAGE, { donnees: v }).catch(() => alert("Le voyage n'a pas pu être enregistré en ligne. Vérifie ta connexion et réessaie."));
+    return true;
+  }
+  try { localStorage.setItem(CLE_VOYAGE, JSON.stringify(v)); return true; }
+  catch (e) { alert("Impossible d'enregistrer : la mémoire du navigateur est pleine (photos trop lourdes ?)."); return false; }
+}
+
+// ==========================================================
+//  AFFICHAGE
+// ==========================================================
+function dessinerTitre() {
+  const t = INFO_VOYAGE.titre || "Voyage";
+  $("titreVoyage").textContent = t;
+  if ($("titreEdition")) $("titreEdition").textContent = t;
+  document.title = "Voyami · " + t;
+}
+// L'étape où l'on est aujourd'hui (ou -1 si on n'est pas en voyage)
+function etapeDuJour() {
+  const auj = new Date(); auj.setHours(0, 0, 0, 0);
+  return datesEtapes(VOYAGE).findIndex((d) => d.debut <= auj && auj < d.fin);
+}
+function dessinerAujourdhui() {
+  const i = etapeDuJour();
+  const b = $("aujourdhui");
+  b.hidden = i < 0;
+  if (i < 0) return;
+  const e = VOYAGE.etapes[i], d = datesEtapes(VOYAGE)[i];
+  b.style.setProperty("--couleur", e.couleur);
+  b.innerHTML = `<span class="pastille">${i + 1}</span><span class="aj-txt"><small>Aujourd'hui</small><strong>${esc(e.nom)} · jusqu'au ${jourMois(d.fin)}</strong></span>`;
+}
+
+function dessinerResume() {
+  const d = datesEtapes(VOYAGE);
+  const nuits = VOYAGE.etapes.reduce((s, e) => s + e.nuits, 0);
+  if (!d.length) { $("resume").textContent = "Aucune étape pour l'instant"; return; }
+  $("resume").textContent = jourMois(d[0].debut) + " → " + jourMois(d[d.length - 1].fin) + " · " + (nuits + 1) + " jours · " +
+    nuits + " nuits · " + VOYAGE.etapes.length + " étape" + (VOYAGE.etapes.length > 1 ? "s" : "");
+}
+
+function dessinerListe() {
+  const d = datesEtapes(VOYAGE);
+  $("liste").innerHTML = VOYAGE.etapes.map((e, i) => `
+    <div class="etape${i === choisie ? " active" : ""}${i === etapeDuJour() ? " du-jour" : ""}" style="--couleur:${esc(e.couleur)};--teinte:${teinte(e.couleur)}">
+      <button type="button" class="etape-btn" data-i="${i}" aria-current="${i === choisie}">
+        <span class="pastille">${i + 1}</span>
+        <span class="etape-nom">${esc(e.nom)}</span>
+        <span class="etape-dates">${dateCourte(d[i].debut, d[i].fin)} · ${e.nuits} n.</span>
+      </button>
+      <div class="etape-plus">
+        <span>${esc(e.resume)}</span>
+        <button type="button" data-ouvrir="${i}">Fiche ›</button>
+      </div>
+    </div>`).join("") || `<p class="vide" style="padding:0 12px">Aucune étape. Appuie sur « Modifier » pour en ajouter.</p>`;
+}
+
+function dessinerFiche() {
+  const fiche = $("fiche");
+  const e = VOYAGE.etapes[choisie];
+  fiche.hidden = !e;
+  if (!e) return;
+  const d = datesEtapes(VOYAGE)[choisie];
+  fiche.style.setProperty("--couleur", e.couleur);
+  fiche.style.setProperty("--teinte", teinte(e.couleur));
+  const photo = photoSure(e.photo);
+  const img = $("fichePhoto");
+  if (photo) { img.src = photo; img.style.visibility = "visible"; } else { img.removeAttribute("src"); img.style.visibility = "hidden"; }
+  img.alt = "Photo : " + e.nom;
+  $("ficheEtape").textContent = "Étape " + (choisie + 1) + " sur " + VOYAGE.etapes.length;
+  $("ficheNom").textContent = e.nom;
+  $("ficheDates").textContent = dateLongue(d.debut, d.fin) + " · " + e.nuits + " nuit" + (e.nuits > 1 ? "s" : "");
+
+  const h = e.hotels.find((x) => x.choisi);
+  const carteHotel = $("ficheHotel");
+  carteHotel.hidden = !h;
+  if (h) {
+    const lien = lienSur(h.lien);
+    if (lien) carteHotel.href = lien; else carteHotel.removeAttribute("href");
+    $("hotelNom").textContent = h.nom || "Hôtel";
+    $("hotelPrix").textContent = euros(h.prix);
+    $("hotelSite").textContent = lien ? "Réserver" + (h.site ? " sur " + h.site : "") + " ›" : "";
+  }
+
+  $("ficheActs").innerHTML = e.activites.length ? e.activites.map((a) => {
+    const gratuit = !a.min && !a.max;
+    const prix = gratuit ? "Gratuit" : plage(a.min, a.max) + (a.groupe ? " (groupe)" : "");
+    const lien = lienSur(a.lien);
+    const bouton = lien ? `<a class="act-lien" href="${esc(lien)}" target="_blank" rel="noopener" aria-label="Voir : ${esc(a.nom)}">Voir ›</a>` : "";
+    const note = a.note ? `<small>${esc(a.note)}</small>` : "";
+    const hors = a.inclus === false ? `<small>Pas compté dans le budget</small>` : "";
+    return `<li class="${a.inclus === false ? "hors" : ""}"><span class="act-nom"><span>${esc(a.nom)}${note}${hors}</span></span><span class="act-droite"><span class="act-prix${gratuit ? " gratuit" : ""}">${prix}</span>${bouton}</span></li>`;
+  }).join("") : `<li><span class="vide">Pas encore d'activité.</span></li>`;
+  fiche.querySelector(".fiche-corps").scrollTop = 0;
+  if (window.dessinerAlbum) window.dessinerAlbum(e);
+}
+
+function dessinerBudget() {
+  const b = calculerBudget(VOYAGE, personnes);
+  $("budgetTitre").textContent = "Total · " + personnes + " pers.";
+  $("budgetTotal").textContent = Math.round(b.min).toLocaleString("fr-FR") + (Math.round(b.max) > Math.round(b.min) ? " – " + Math.round(b.max).toLocaleString("fr-FR") : "") + " €";
+  $("budgetDetail").textContent = "Hôtels " + Math.round(b.hotels) + " € · Activités " + Math.round(b.actMin) +
+    (Math.round(b.actMax) > Math.round(b.actMin) ? "–" + Math.round(b.actMax) : "") + " € · Transport " + Math.round(b.transport) +
+    " € · ≈ " + (b.min * EUR_EN_RIELS / 1e6).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " M de riels · hors vols et repas";
+  $("nbPers").textContent = personnes;
+  $("nbPers2").textContent = personnes;
+}
+
+// ---------- La carte ----------
+let carte = null, calque = null;
+const marqueurs = [];
+function creerCarte() {
+  if (typeof L === "undefined" || carte) return; // la carte n'a pas pu charger
+  carte = L.map("map", { zoomControl: !estTelephone() });
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }).addTo(carte);
+  calque = L.layerGroup().addTo(carte);
+}
+function icone(i) {
+  const e = VOYAGE.etapes[i];
+  return L.divIcon({
+    className: "",
+    html: `<div class="pin${i === choisie ? " active" : ""}${i === etapeDuJour() ? " du-jour" : ""}" style="background:${esc(e.couleur)}">${i + 1}</div>`,
+    iconSize: [28, 28], iconAnchor: [14, 14]
+  });
+}
+function dessinerCarte() {
+  if (!carte) return;
+  calque.clearLayers();
+  marqueurs.length = 0;
+  const points = [];
+  VOYAGE.etapes.forEach((e, i) => {
+    if (e.lat == null || e.lng == null) { marqueurs.push(null); return; }
+    points.push([e.lat, e.lng]);
+    const m = L.marker([e.lat, e.lng], { icon: icone(i), title: e.nom, keyboard: true, zIndexOffset: i === choisie ? 1000 : 0 }).addTo(calque);
+    m.on("click", () => choisir(i, estTelephone()));
+    marqueurs.push(m);
+  });
+  if (points.length > 1) L.polyline(points, { color: "#7a2e0e", weight: 2.5, opacity: 0.55, dashArray: "6 8" }).addTo(calque);
+}
+function cadrer() {
+  if (!carte) return;
+  carte.invalidateSize();
+  const pts = VOYAGE.etapes.filter((e) => e.lat != null).map((e) => [e.lat, e.lng]);
+  if (pts.length) carte.fitBounds(L.latLngBounds(pts), { padding: estTelephone() ? [18, 18] : [50, 50], maxZoom: 10 });
+  else carte.setView([12.5, 104.9], 6);
+}
+
+// ---------- Choisir une étape, ouvrir / fermer la fiche ----------
+function choisir(i, ouvrir) {
+  const n = VOYAGE.etapes.length;
+  if (!n) return;
+  choisie = ((i % n) + n) % n;
+  dessinerListe();
+  dessinerFiche();
+  marqueurs.forEach((m, k) => { if (m) { m.setIcon(icone(k)); m.setZIndexOffset(k === choisie ? 1000 : 0); } });
+  const e = VOYAGE.etapes[choisie];
+  if (carte && !estTelephone() && e.lat != null) carte.panTo([e.lat, e.lng], { animate: true });
+  if (ouvrir) ouvrirFiche();
+}
+function ouvrirFiche() {
+  if (!estTelephone()) return;
+  $("fiche").classList.add("ouverte");
+  $("voile").classList.add("visible");
+  $("fermer").focus({ preventScroll: true });
+}
+function fermerFiche() {
+  $("fiche").classList.remove("ouverte");
+  $("voile").classList.remove("visible");
+}
+
+// Redessine tout le mode lecture (appelé aussi après une modification)
+function dessinerTout() {
+  if (choisie >= VOYAGE.etapes.length) choisie = Math.max(0, VOYAGE.etapes.length - 1);
+  const nuage = window.Nuage && Nuage.actif;
+  document.body.classList.toggle("sans-prix", !!nuage && !INFO_VOYAGE.afficher_prix && !Nuage.organisateur);
+  dessinerTitre();
+  dessinerAujourdhui();
+  dessinerResume();
+  dessinerListe();
+  dessinerFiche();
+  dessinerBudget();
+  dessinerCarte();
+}
+
+// ---------- Les clics ----------
+$("liste").addEventListener("click", (ev) => {
+  const ouvrir = ev.target.closest("[data-ouvrir]");
+  if (ouvrir) return choisir(+ouvrir.dataset.ouvrir, true);
+  const btn = ev.target.closest(".etape-btn");
+  if (btn) choisir(+btn.dataset.i, false);
+});
+$("liste").addEventListener("click", () => { choixManuel = true; }, true);
+$("aujourdhui").addEventListener("click", () => { choixManuel = true; choisir(etapeDuJour(), true); });
+$("prec").addEventListener("click", () => choisir(choisie - 1, false));
+$("suiv").addEventListener("click", () => choisir(choisie + 1, false));
+$("fermer").addEventListener("click", fermerFiche);
+$("voile").addEventListener("click", fermerFiche);
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !document.body.classList.contains("edition")) fermerFiche(); });
+document.querySelectorAll("[data-pers]").forEach((b) => b.addEventListener("click", () => {
+  personnes = Math.min(20, Math.max(1, personnes + +b.dataset.pers));
+  try { localStorage.setItem(CLE_PERS, String(personnes)); } catch (e) {}
+  dessinerBudget();
+}));
+$("fichePhoto").addEventListener("error", function () { this.style.visibility = "hidden"; });
+$("fichePhoto").addEventListener("load", function () { this.style.visibility = "visible"; });
+window.addEventListener("resize", () => { if (!estTelephone()) fermerFiche(); cadrer(); });
+
+// ---------- Lancement ----------
+(async function () {
+  VOYAGE = await chargerVoyage();
+  if (!VOYAGE) {
+    document.body.classList.add("voyage-introuvable");
+    $("introuvable").hidden = false;
+    document.title = "Voyami · Voyage introuvable";
+    return;
+  }
+  const auj = etapeDuJour();
+  if (auj >= 0) choisie = auj;
+  creerCarte();
+  dessinerTout();
+  cadrer();
+  const peutModifier = !(window.Nuage && Nuage.actif) || Nuage.organisateur;
+  if (location.hash === "#modifier" && peutModifier && window.ouvrirModifier) window.ouvrirModifier();
+  // Connexion ou déconnexion de l'organisateur : on recharge pour tout remettre à jour
+  if (window.Nuage && Nuage.actif) Nuage.surChangement(() => location.reload());
+})();

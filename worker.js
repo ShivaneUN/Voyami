@@ -1,0 +1,292 @@
+// ==========================================================
+//  WORKER.JS — le petit programme Cloudflare de Voyami
+//  Il garde les voyages, les photos et les commentaires dans
+//  la base de données D1, et vérifie le mot de passe de
+//  l'organisateur.
+//
+//  Le mot de passe n'est PAS écrit ici : il est rangé dans
+//  Cloudflare (réglage secret MOT_DE_PASSE).
+//  Toutes les adresses commencent par /api/ ; le reste du
+//  site (pages, images, styles) est servi tel quel.
+// ==========================================================
+
+const MAX_PHOTOS_PAR_ETAPE = 30;
+const MAX_PHOTO_OCTETS = 1200000;      // 1,2 Mo après réduction dans le navigateur
+const DUREE_SESSION = 30 * 24 * 3600;  // 30 jours
+const VISIBILITES = ["prive", "lien", "public"];
+
+// ---------- Création des tables (une seule fois) ----------
+let tablesPretes = false;
+async function preparer(db) {
+  if (tablesPretes) return;
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS voyages (
+      slug TEXT PRIMARY KEY, titre TEXT NOT NULL, donnees TEXT NOT NULL DEFAULT '{}',
+      visibilite TEXT NOT NULL DEFAULT 'prive', afficher_prix INTEGER NOT NULL DEFAULT 1,
+      cree_le TEXT NOT NULL, modifie_le TEXT NOT NULL)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS photos (
+      id TEXT PRIMARY KEY, etape TEXT NOT NULL, image TEXT NOT NULL,
+      privee INTEGER NOT NULL DEFAULT 0, cree_le TEXT NOT NULL)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS photos_etape ON photos(etape)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS commentaires (
+      id TEXT PRIMARY KEY, etape TEXT NOT NULL, nom TEXT NOT NULL, texte TEXT NOT NULL,
+      photo_id TEXT, jeton TEXT NOT NULL, cree_le TEXT NOT NULL)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS commentaires_etape ON commentaires(etape)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS tentatives (ip TEXT NOT NULL, quand INTEGER NOT NULL)`)
+  ]);
+  tablesPretes = true;
+}
+
+// ---------- Petits outils ----------
+const json = (data, statut = 200, entetes = {}) =>
+  new Response(JSON.stringify(data), { status: statut, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...entetes } });
+const erreur = (message, statut = 400) => json({ erreur: message }, statut);
+const maintenant = () => new Date().toISOString();
+const texte = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
+const estId = (v) => /^[a-zA-Z0-9-]{8,64}$/.test(String(v || ""));
+const estSlug = (v) => /^[a-z0-9-]{1,60}$/.test(String(v || ""));
+const estEtape = (v) => /^[a-z0-9-]{1,60}\/[a-z0-9-]{1,80}$/.test(String(v || ""));
+const encodeur = new TextEncoder();
+
+function b64url(octets) {
+  let s = "";
+  new Uint8Array(octets).forEach((b) => { s += String.fromCharCode(b); });
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function egal(a, b) { // comparaison en temps constant
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+async function signer(env, message) {
+  const cle = await crypto.subtle.importKey("raw", encodeur.encode("voyami|" + env.MOT_DE_PASSE), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return b64url(await crypto.subtle.sign("HMAC", cle, encodeur.encode(message)));
+}
+function cookie(requete, nom) {
+  const m = (requete.headers.get("cookie") || "").match(new RegExp("(?:^|;\\s*)" + nom + "=([^;]+)"));
+  return m ? m[1] : "";
+}
+
+// L'organisateur est connecté si son cookie est valide
+async function estOrganisateur(requete, env) {
+  if (!env.MOT_DE_PASSE) return false;
+  const [exp, sig] = cookie(requete, "voyami_orga").split(".");
+  if (!exp || !sig || Number(exp) < Date.now() / 1000) return false;
+  return egal(sig, await signer(env, "orga|" + exp));
+}
+
+// Un voyage est visible si public, « avec le lien », ou si c'est l'organisateur
+async function voyageVisible(db, slug, orga) {
+  if (orga) return true;
+  const v = await db.prepare("SELECT visibilite FROM voyages WHERE slug = ?").bind(slug).first();
+  return !!v && (v.visibilite === "public" || v.visibilite === "lien");
+}
+function versVoyage(r) {
+  let donnees = {};
+  try { donnees = JSON.parse(r.donnees); } catch (e) {}
+  return { slug: r.slug, titre: r.titre, donnees, visibilite: r.visibilite, afficher_prix: !!r.afficher_prix, modifie_le: r.modifie_le };
+}
+
+// ---------- Les routes /api ----------
+async function api(requete, env, url) {
+  const db = env.DB;
+  if (!db) return erreur("Base de données non reliée", 500);
+  await preparer(db);
+  const methode = requete.method;
+  const chemin = url.pathname.replace(/\/+$/, "");
+  const morceaux = chemin.split("/").slice(2); // ["voyages", "cambodge"]
+
+  // Protection : les changements doivent venir du site lui-même
+  if (methode !== "GET" && methode !== "HEAD") {
+    const origine = requete.headers.get("origin");
+    if (origine && origine !== url.origin) return erreur("Origine refusée", 403);
+  }
+  const orga = await estOrganisateur(requete, env);
+
+  // --- Qui suis-je ? ---
+  if (chemin === "/api/moi") return json({ organisateur: orga, motDePasseRegle: !!env.MOT_DE_PASSE });
+
+  // --- Connexion / déconnexion ---
+  if (chemin === "/api/connexion" && methode === "POST") {
+    if (!env.MOT_DE_PASSE) return erreur("Le mot de passe n'est pas encore réglé dans Cloudflare.", 503);
+    const ip = requete.headers.get("cf-connecting-ip") || "?";
+    const depuis = Math.floor(Date.now() / 1000) - 15 * 60;
+    await db.prepare("DELETE FROM tentatives WHERE quand < ?").bind(depuis).run();
+    const n = await db.prepare("SELECT COUNT(*) AS n FROM tentatives WHERE ip = ?").bind(ip).first();
+    if (n && n.n >= 8) return erreur("Trop d'essais. Réessaie dans 15 minutes.", 429);
+    let corps = {};
+    try { corps = await requete.json(); } catch (e) {}
+    const essai = String(corps.motDePasse || "");
+    if (!egal(await signer(env, "mdp|" + essai), await signer(env, "mdp|" + env.MOT_DE_PASSE))) {
+      await db.prepare("INSERT INTO tentatives (ip, quand) VALUES (?, ?)").bind(ip, Math.floor(Date.now() / 1000)).run();
+      await new Promise((r) => setTimeout(r, 800));
+      return erreur("Mot de passe incorrect.", 401);
+    }
+    const exp = Math.floor(Date.now() / 1000) + DUREE_SESSION;
+    const valeur = exp + "." + (await signer(env, "orga|" + exp));
+    return json({ organisateur: true }, 200, { "set-cookie": `voyami_orga=${valeur}; Path=/; Max-Age=${DUREE_SESSION}; HttpOnly; Secure; SameSite=Lax` });
+  }
+  if (chemin === "/api/deconnexion" && methode === "POST") {
+    return json({ organisateur: false }, 200, { "set-cookie": "voyami_orga=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax" });
+  }
+
+  // --- Les voyages ---
+  if (morceaux[0] === "voyages") {
+    const slug = morceaux[1];
+    if (!slug) {
+      if (methode === "GET") {
+        const r = orga
+          ? await db.prepare("SELECT * FROM voyages ORDER BY modifie_le DESC").all()
+          : await db.prepare("SELECT * FROM voyages WHERE visibilite = 'public' ORDER BY modifie_le DESC").all();
+        return json(r.results.map(versVoyage));
+      }
+      if (methode === "POST") {
+        if (!orga) return erreur("Réservé à l'organisateur", 401);
+        const c = await requete.json().catch(() => ({}));
+        if (!estSlug(c.slug)) return erreur("Adresse du voyage invalide");
+        const titre = texte(c.titre, 80);
+        if (!titre) return erreur("Il manque le nom du voyage");
+        const vis = VISIBILITES.includes(c.visibilite) ? c.visibilite : "prive";
+        const t = maintenant();
+        try {
+          await db.prepare("INSERT INTO voyages (slug, titre, donnees, visibilite, afficher_prix, cree_le, modifie_le) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .bind(c.slug, titre, JSON.stringify(c.donnees || {}), vis, c.afficher_prix === false ? 0 : 1, t, t).run();
+        } catch (e) { return erreur("Ce voyage existe déjà", 409); }
+        return json({ ok: true }, 201);
+      }
+    } else {
+      if (!estSlug(slug)) return erreur("Voyage introuvable", 404);
+      if (methode === "GET") {
+        const r = await db.prepare("SELECT * FROM voyages WHERE slug = ?").bind(slug).first();
+        if (!r) return erreur("Voyage introuvable", 404);
+        if (!orga && r.visibilite === "prive") return erreur("Voyage privé", 403);
+        return json(versVoyage(r));
+      }
+      if (!orga) return erreur("Réservé à l'organisateur", 401);
+      if (methode === "PUT") {
+        const c = await requete.json().catch(() => ({}));
+        const champs = [], valeurs = [];
+        if (c.titre !== undefined) { const t = texte(c.titre, 80); if (!t) return erreur("Il manque le nom du voyage"); champs.push("titre = ?"); valeurs.push(t); }
+        if (c.donnees !== undefined) {
+          const s = JSON.stringify(c.donnees);
+          if (s.length > 900000) return erreur("Voyage trop lourd (photos d'étape trop grosses ?)", 413);
+          champs.push("donnees = ?"); valeurs.push(s);
+        }
+        if (c.visibilite !== undefined) { if (!VISIBILITES.includes(c.visibilite)) return erreur("Visibilité invalide"); champs.push("visibilite = ?"); valeurs.push(c.visibilite); }
+        if (c.afficher_prix !== undefined) { champs.push("afficher_prix = ?"); valeurs.push(c.afficher_prix ? 1 : 0); }
+        if (!champs.length) return json({ ok: true });
+        champs.push("modifie_le = ?"); valeurs.push(maintenant());
+        const r = await db.prepare(`UPDATE voyages SET ${champs.join(", ")} WHERE slug = ?`).bind(...valeurs, slug).run();
+        if (!r.meta.changes) return erreur("Voyage introuvable", 404);
+        return json({ ok: true });
+      }
+      if (methode === "DELETE") {
+        await db.batch([
+          db.prepare("DELETE FROM voyages WHERE slug = ?").bind(slug),
+          db.prepare("DELETE FROM photos WHERE etape LIKE ?").bind(slug + "/%"),
+          db.prepare("DELETE FROM commentaires WHERE etape LIKE ?").bind(slug + "/%")
+        ]);
+        return json({ ok: true });
+      }
+    }
+  }
+
+  // --- Les photos ---
+  if (morceaux[0] === "photos") {
+    const id = morceaux[1];
+    if (!id) {
+      const etape = url.searchParams.get("etape");
+      if (!estEtape(etape)) return erreur("Étape invalide");
+      if (!(await voyageVisible(db, etape.split("/")[0], orga))) return erreur("Voyage introuvable", 404);
+      if (methode === "GET") {
+        const r = orga
+          ? await db.prepare("SELECT id, privee, cree_le FROM photos WHERE etape = ? ORDER BY cree_le").bind(etape).all()
+          : await db.prepare("SELECT id, privee, cree_le FROM photos WHERE etape = ? AND privee = 0 ORDER BY cree_le").bind(etape).all();
+        return json(r.results.map((p) => ({ id: p.id, privee: !!p.privee, cree_le: p.cree_le })));
+      }
+      if (methode === "POST") {
+        if (!orga) return erreur("Réservé à l'organisateur", 401);
+        const n = await db.prepare("SELECT COUNT(*) AS n FROM photos WHERE etape = ?").bind(etape).first();
+        if (n.n >= MAX_PHOTOS_PAR_ETAPE) return erreur("Maximum " + MAX_PHOTOS_PAR_ETAPE + " photos par étape", 409);
+        const octets = new Uint8Array(await requete.arrayBuffer());
+        if (!octets.length || octets.length > MAX_PHOTO_OCTETS) return erreur("Photo trop lourde", 413);
+        if (!(octets[0] === 0xff && octets[1] === 0xd8)) return erreur("Seules les photos JPEG sont acceptées", 415);
+        let s = ""; for (let i = 0; i < octets.length; i += 32768) s += String.fromCharCode.apply(null, octets.subarray(i, i + 32768));
+        const nouvelId = crypto.randomUUID();
+        await db.prepare("INSERT INTO photos (id, etape, image, privee, cree_le) VALUES (?, ?, ?, 0, ?)").bind(nouvelId, etape, btoa(s), maintenant()).run();
+        return json({ id: nouvelId }, 201);
+      }
+    } else {
+      if (!estId(id)) return erreur("Photo introuvable", 404);
+      if (methode === "GET") {
+        const p = await db.prepare("SELECT etape, image, privee FROM photos WHERE id = ?").bind(id).first();
+        if (!p || (p.privee && !orga) || !(await voyageVisible(db, p.etape.split("/")[0], orga))) return new Response("Introuvable", { status: 404 });
+        const bin = atob(p.image), octets = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) octets[i] = bin.charCodeAt(i);
+        return new Response(octets, { headers: { "content-type": "image/jpeg", "cache-control": p.privee ? "private, max-age=3600" : "public, max-age=86400" } });
+      }
+      if (!orga) return erreur("Réservé à l'organisateur", 401);
+      if (methode === "PATCH") {
+        const c = await requete.json().catch(() => ({}));
+        await db.prepare("UPDATE photos SET privee = ? WHERE id = ?").bind(c.privee ? 1 : 0, id).run();
+        return json({ ok: true });
+      }
+      if (methode === "DELETE") {
+        await db.batch([
+          db.prepare("DELETE FROM photos WHERE id = ?").bind(id),
+          db.prepare("UPDATE commentaires SET photo_id = NULL WHERE photo_id = ?").bind(id)
+        ]);
+        return json({ ok: true });
+      }
+    }
+  }
+
+  // --- Les commentaires ---
+  if (morceaux[0] === "commentaires") {
+    const id = morceaux[1];
+    if (!id) {
+      const etape = methode === "GET" ? url.searchParams.get("etape") : null;
+      if (methode === "GET") {
+        if (!estEtape(etape)) return erreur("Étape invalide");
+        if (!(await voyageVisible(db, etape.split("/")[0], orga))) return erreur("Voyage introuvable", 404);
+        const r = await db.prepare("SELECT id, nom, texte, photo_id, cree_le FROM commentaires WHERE etape = ? ORDER BY cree_le").bind(etape).all();
+        return json(r.results);
+      }
+      if (methode === "POST") {
+        const c = await requete.json().catch(() => ({}));
+        if (!estEtape(c.etape)) return erreur("Étape invalide");
+        if (!(await voyageVisible(db, c.etape.split("/")[0], orga))) return erreur("Voyage introuvable", 404);
+        const t = texte(c.texte, 500);
+        if (!t) return erreur("Le commentaire est vide");
+        if (!estId(c.id) || !/^[a-f0-9]{20,100}$/.test(String(c.jeton || ""))) return erreur("Commentaire invalide");
+        const photo = estId(c.photo_id) ? c.photo_id : null;
+        try {
+          await db.prepare("INSERT INTO commentaires (id, etape, nom, texte, photo_id, jeton, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .bind(c.id, c.etape, texte(c.nom, 40) || "Anonyme", t, photo, c.jeton, maintenant()).run();
+        } catch (e) { return erreur("Commentaire déjà envoyé", 409); }
+        return json({ ok: true }, 201);
+      }
+    } else if (methode === "DELETE") {
+      if (!estId(id)) return erreur("Commentaire introuvable", 404);
+      const jeton = requete.headers.get("x-jeton") || "";
+      const r = orga
+        ? await db.prepare("DELETE FROM commentaires WHERE id = ?").bind(id).run()
+        : await db.prepare("DELETE FROM commentaires WHERE id = ? AND jeton = ?").bind(id, jeton).run();
+      return r.meta.changes ? json({ ok: true }) : erreur("Tu ne peux pas supprimer ce commentaire", 403);
+    }
+  }
+
+  return erreur("Adresse inconnue", 404);
+}
+
+export default {
+  async fetch(requete, env) {
+    const url = new URL(requete.url);
+    if (url.pathname.startsWith("/api/")) {
+      try { return await api(requete, env, url); }
+      catch (e) { return erreur("Erreur du serveur", 500); }
+    }
+    return env.ASSETS.fetch(requete);
+  }
+};

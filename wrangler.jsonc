@@ -1,0 +1,15 @@
+{
+  // Réglages Cloudflare de Voyami
+  "name": "voyami",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-04",
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  // La base de données : Cloudflare la crée toute seule au premier envoi
+  "d1_databases": [
+    { "binding": "DB", "database_name": "voyami" }
+  ]
+}

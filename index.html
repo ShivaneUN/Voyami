@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Voyami</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="description" content="Voyami : organisez vos voyages, partagez vos aventures, gardez vos souvenirs.">
+  <meta name="theme-color" content="#fbf6ee">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ============== MODE LECTURE ============== -->
+  <div class="lecture lecture-zone">
+    <header class="entete">
+      <div>
+        <p class="marque">Voyami <a class="seul-orga lien-mes-voyages" href="accueil.html">Mes voyages ›</a></p>
+        <h1 id="titreVoyage">Cambodge</h1>
+        <p id="resume"></p>
+      </div>
+      <div class="commandes">
+        <div class="compteur">
+          <label for="nbPers">Personnes</label>
+          <button type="button" data-pers="-1" aria-label="Moins une personne">−</button>
+          <output id="nbPers" aria-live="polite">2</output>
+          <button type="button" data-pers="1" aria-label="Plus une personne">+</button>
+        </div>
+        <button type="button" class="bouton clair seul-orga" data-partager>Partager</button>
+        <button type="button" class="bouton clair" data-modifier>Modifier le voyage</button>
+      </div>
+    </header>
+
+    <div class="introuvable" id="introuvable" hidden>
+      <h2>Voyage introuvable</h2>
+      <p>Ce voyage n'existe pas ou n'est pas partagé.</p>
+      <a class="bouton fonce" href="index.html">Retour au site</a>
+    </div>
+
+    <main class="app">
+      <nav class="liste panneau" aria-label="Étapes du voyage">
+        <button type="button" class="aujourdhui" id="aujourdhui" hidden></button>
+        <h2>Le trajet</h2>
+        <div id="liste"></div>
+      </nav>
+
+      <div class="carte-zone" aria-label="Carte du trajet">
+        <div id="map"></div>
+      </div>
+
+      <section class="fiche" id="fiche" aria-labelledby="ficheNom" role="dialog">
+        <div class="fiche-photo">
+          <img id="fichePhoto" alt="">
+          <span class="poignee"></span>
+          <button type="button" class="fermer" id="fermer" aria-label="Fermer la fiche">
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="fiche-corps">
+          <p class="fiche-etape" id="ficheEtape"></p>
+          <h2 id="ficheNom"></h2>
+          <p class="fiche-dates" id="ficheDates"></p>
+          <a class="hotel" id="ficheHotel" target="_blank" rel="noopener">
+            <span class="hotel-icone"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 16V8l7-4 7 4v8M7 16v-4h6v4" stroke="#fff" stroke-width="1.8" fill="none" stroke-linejoin="round"/></svg></span>
+            <span class="hotel-infos"><small>Hôtel choisi · par nuit</small><strong id="hotelNom"></strong></span>
+            <span class="hotel-prix"><strong id="hotelPrix"></strong><small id="hotelSite"></small></span>
+          </a>
+          <h3>Activités</h3>
+          <ul class="activites" id="ficheActs"></ul>
+
+          <!-- Album photo et commentaires (rempli par album.js) -->
+          <section class="album" id="album" hidden aria-label="Album et commentaires">
+            <div class="album-haut">
+              <h3>Album</h3>
+              <span class="album-aide" id="albumAide">Touche une photo pour l'épingler</span>
+            </div>
+            <div class="album-grille" id="albumGrille"></div>
+            <div class="album-orga" id="albumOrga" hidden>
+              <label class="bouton beige petit" for="albumFichiers">Ajouter des photos</label>
+              <input type="file" id="albumFichiers" accept="image/*" multiple class="cache-texte">
+              <span id="albumEtat" aria-live="polite"></span>
+            </div>
+
+            <h3 id="comTitre">Commentaires</h3>
+            <ul class="coms" id="coms"></ul>
+
+            <form class="com-form" id="comForm">
+              <div class="com-epingle" id="comEpingle" hidden>
+                <img id="comEpingleImg" alt="">
+                <span>Photo épinglée à ton commentaire</span>
+                <button type="button" class="lien-texte" id="comRetirer">Retirer</button>
+              </div>
+              <div class="com-champs">
+                <label class="cache-texte" for="comNom">Ton prénom</label>
+                <input class="saisie" id="comNom" maxlength="40" placeholder="Ton prénom" autocomplete="given-name">
+                <label class="cache-texte" for="comTexte">Ton commentaire</label>
+                <input class="saisie" id="comTexte" maxlength="500" placeholder="Un petit mot…" required>
+              </div>
+              <button type="submit" class="bouton fonce" id="comPublier">Publier</button>
+              <p class="com-erreur" id="comErreur" role="alert"></p>
+            </form>
+
+            <div class="orga">
+              <button type="button" class="lien-texte" id="orgaBouton">Organisateur</button>
+              <form class="orga-form" id="orgaForm" hidden>
+                <label class="cache-texte" for="orgaMdp">Mot de passe</label>
+                <input class="saisie" type="password" id="orgaMdp" placeholder="Mot de passe" required autocomplete="current-password">
+                <button type="submit" class="bouton beige petit">Se connecter</button>
+              </form>
+              <p class="orga-etat" id="orgaEtat" aria-live="polite"></p>
+            </div>
+          </section>
+        </div>
+        <div class="fiche-nav">
+          <button type="button" class="prec" id="prec">‹ Précédente</button>
+          <button type="button" class="suiv" id="suiv">Suivante ›</button>
+        </div>
+      </section>
+
+      <div class="budget" aria-live="polite">
+        <div class="budget-haut"><span id="budgetTitre"></span><strong id="budgetTotal"></strong></div>
+        <p id="budgetDetail"></p>
+      </div>
+    </main>
+
+    <div class="voile" id="voile"></div>
+
+    <div class="dock">
+      <div class="compteur">
+        <label for="nbPers2">Pers.</label>
+        <button type="button" data-pers="-1" aria-label="Moins une personne">−</button>
+        <output id="nbPers2">2</output>
+        <button type="button" data-pers="1" aria-label="Plus une personne">+</button>
+      </div>
+      <button type="button" class="bouton clair seul-orga" data-partager>Partager</button>
+      <button type="button" class="bouton clair" data-modifier>Modifier</button>
+    </div>
+  </div>
+
+  <!-- ============== MODE MODIFIER (rempli par modifier.js) ============== -->
+  <div class="edition-zone" id="edition">
+    <header class="ed-entete">
+      <div class="gauche">
+        <button type="button" class="lien-texte tel-gauche" id="edRetour">Annuler</button>
+        <h1 id="titreEdition">Cambodge</h1>
+        <span class="pilule">Mode modification</span>
+      </div>
+      <p class="ed-titre-tel" id="edTitreTel">Modifier</p>
+      <div class="droite">
+        <div class="depart">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="12" rx="2" stroke="#7a2e0e" stroke-width="1.4" fill="none"/><path d="M1.5 6h13M5 1v3M11 1v3" stroke="#7a2e0e" stroke-width="1.4"/></svg>
+          <label for="edDepart">Départ</label>
+          <input type="date" id="edDepart" data-depart>
+          <span id="edRetourDate"></span>
+        </div>
+        <button type="button" class="bouton beige" id="edAnnuler">Annuler</button>
+        <button type="button" class="bouton fonce" id="edEnregistrer">Enregistrer</button>
+        <button type="button" class="lien-texte tel-droite" id="edOk">OK</button>
+      </div>
+    </header>
+    <div class="ed-corps">
+      <aside class="ed-liste" id="edListe" aria-label="Étapes à modifier"></aside>
+      <section class="ed-form" id="edForm" aria-label="Modifier l'étape"></section>
+      <aside class="ed-apercu" id="edApercu" aria-label="Aperçu et budget"></aside>
+    </div>
+  </div>
+
+  <div id="fenetres"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="nuage.js"></script>
+  <script src="donnees.js"></script>
+  <script src="app.js"></script>
+  <script src="modifier.js"></script>
+  <script src="partage.js"></script>
+  <script src="album.js"></script>
+</body>
+</html>
