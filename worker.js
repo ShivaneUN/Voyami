@@ -1,5 +1,6 @@
 // ==========================================================
 //  WORKER.JS — le petit programme Cloudflare de Voyami
+//  Version : 2026-12-04 (2)
 //  Il garde les voyages, les photos et les commentaires dans
 //  la base de données D1, et vérifie le mot de passe de
 //  l'organisateur.
@@ -91,6 +92,8 @@ function versVoyage(r) {
 // ---------- Les routes /api ----------
 async function api(requete, env, url) {
   const db = env.DB;
+  // Diagnostic : /api/etat dit si la base et le mot de passe sont bien réglés
+  if (url.pathname === "/api/etat") return json({ programme: true, base: !!db, motDePasse: !!env.MOT_DE_PASSE });
   if (!db) return erreur("Base de données non reliée", 500);
   await preparer(db);
   const methode = requete.method;
