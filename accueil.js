@@ -30,7 +30,13 @@
       if (h) total += (Number(h.prix) || 0) * (parseInt(e.nuits, 10) || 1);
       (e.activites || []).forEach((a) => { if (a.inclus !== false) total += (Number(a.min) || 0) * (a.groupe ? 1 : 2); });
     });
-    total += (Number(d && d.transportParPersonne) || 0) * 2;
+    const avecTrajets = ((d && d.etapes) || []).some((e) => e.transports);
+    if (avecTrajets) {
+      d.etapes.forEach((e) => ((e.transports && e.transports.trajets) || []).forEach((tr) => {
+        const o = (tr.options || []).find((x) => x.choisi);
+        if (o) total += (Number(o.min) || 0) * (o.groupe ? 1 : 2);
+      }));
+    } else total += (Number(d && d.transportParPersonne) || 0) * 2;
     return total ? "Env. " + Math.round(total).toLocaleString("fr-FR") + " € pour 2" : "";
   }
 

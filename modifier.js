@@ -198,7 +198,54 @@
           <button type="button" class="ajouter" data-action="act-ajouter">+ Ajouter une activité</button>
         </div>
       </div>
+      ${formulaireTransport(e)}
       <button type="button" class="bouton-danger suppr-bas" data-action="suppr-etape" data-i="${sel}" style="border:1.5px solid #f0e2cf">Supprimer cette étape</button>`;
+  }
+
+  // ----- La partie Transport du formulaire -----
+  function formulaireTransport(e) {
+    const t = e.transports || { trajets: [], surPlace: [] };
+    const trajets = t.trajets.map((tr, j) => `
+      <div class="ed-trajet" role="radiogroup" aria-label="${esc(tr.titre || "Trajet")} : option choisie">
+        <div class="ed-trajet-haut">
+          <button type="button" class="ed-item-btn" data-action="trajet-ouvrir" data-j="${j}">
+            <span class="txt"><strong>${esc(tr.titre || "Trajet sans titre")}</strong><small>${tr.note ? esc(tr.note.slice(0, 70)) + (tr.note.length > 70 ? "…" : "") : "Touche pour modifier le titre et la note"}</small></span>${chevronToujours}
+          </button>
+        </div>
+        ${tr.options.map((o, k) => {
+          const gratuit = !o.min && !o.max;
+          return `
+          <div class="ed-item">
+            <button type="button" class="radio" role="radio" aria-checked="${o.choisi}" data-action="option-choisir" data-j="${j}" data-k="${k}" aria-label="Choisir ${esc(o.nom || "cette option")}"><span></span></button>
+            <button type="button" class="ed-item-btn" data-action="option-ouvrir" data-j="${j}" data-k="${k}">
+              <span class="txt"><strong>${esc(o.nom || "Option sans nom")}</strong><small>${o.groupe ? "pour le groupe" : "par personne"}${o.liens.length ? " · " + pluriel(o.liens.length, "lien") : ""}</small></span>
+              <span class="prix" style="${gratuit ? "color:var(--gratuit)" : ""}">${gratuit ? "Gratuit" : plage(o.min, o.max)}</span>${chevronToujours}
+            </button>
+          </div>`;
+        }).join("")}
+        <button type="button" class="ajouter" data-action="option-ajouter" data-j="${j}">+ Ajouter une option</button>
+      </div>`).join("");
+    const surPlace = t.surPlace.map((sp, k) => `
+      <div class="ed-item">
+        <button type="button" class="ed-item-btn" data-action="surplace-ouvrir" data-k="${k}">
+          <span class="txt"><strong>${esc(sp.nom || "Lieu sans nom")}</strong><small>${esc((sp.details || "").split("\n")[0].slice(0, 70)) || "Pas de détails"}</small></span>${chevronToujours}
+        </button>
+      </div>`).join("");
+    return `
+      <div class="champ">
+        <span class="ed-section-titre">Transport · le rond = l'option comptée dans le budget</span>
+        <div class="ed-boite">
+          ${trajets}
+          <button type="button" class="ajouter" data-action="trajet-ajouter">+ Ajouter un trajet</button>
+        </div>
+      </div>
+      <div class="champ">
+        <span class="ed-section-titre">Sur place, depuis l'hôtel</span>
+        <div class="ed-boite">
+          ${surPlace}
+          <button type="button" class="ajouter" data-action="surplace-ajouter">+ Ajouter un lieu</button>
+        </div>
+      </div>`;
   }
 
   function apercu() {
@@ -230,10 +277,10 @@
         <p>${diff === 0 ? "Pareil qu'avant" : (diff > 0 ? "+" : "−") + Math.abs(diff).toLocaleString("fr-FR") + " € par rapport à avant"}</p>
       </div>
       <div class="ed-astuce">
-        <div class="champ" style="margin-bottom:12px">
+        ${aDesTransports(brouillon) ? `<p style="margin-bottom:${enLigne() ? 0 : 12}px">Transport : calculé avec les options choisies dans chaque étape (${euros(budgetTransport(brouillon, 1).min)} par personne).</p>` : `<div class="champ" style="margin-bottom:12px">
           <label for="fTransport">Transport : total des trajets pour 1 personne (€)</label>
           <input id="fTransport" class="saisie" inputmode="decimal" data-transport value="${esc(String(brouillon.transportParPersonne).replace(".", ","))}">
-        </div>
+        </div>`}
         ${enLigne() ? "" : `<p>Tes changements sont gardés <strong>dans ce navigateur</strong>. Pour que ta famille les voie aussi, télécharge <strong>voyage.json</strong> et mets-le dans le dossier du site sur GitHub.</p>
         <div class="boutons">
           <button type="button" class="bouton beige petit" data-action="exporter">Télécharger voyage.json</button>
@@ -296,6 +343,32 @@
         e.activites.push({ nom: "", min: 0, max: 0, groupe: false, lien: "", note: "", inclus: true });
         tout(); ouvrirItem("act", e.activites.length - 1, true, b);
         break;
+      case "trajet-ouvrir": ouvrirTransport("trajet", +b.dataset.j, -1, false, b); break;
+      case "trajet-ajouter": {
+        const t = lesTransports(e), suivante = brouillon.etapes[sel + 1];
+        t.trajets.push({ titre: suivante ? "Aller à " + suivante.nom : "", note: "", options: [] });
+        tout(); ouvrirTransport("trajet", t.trajets.length - 1, -1, true, b);
+        break;
+      }
+      case "option-choisir": {
+        const j = +b.dataset.j;
+        changer(() => { lesTransports(e).trajets[j].options.forEach((o, i) => { o.choisi = i === k ? !o.choisi : false; }); }, `[data-action="option-choisir"][data-j="${j}"][data-k="${k}"]`);
+        break;
+      }
+      case "option-ouvrir": ouvrirTransport("option", +b.dataset.j, k, false, b); break;
+      case "option-ajouter": {
+        const j = +b.dataset.j, tr = lesTransports(e).trajets[j];
+        tr.options.push({ nom: "", min: 0, max: 0, groupe: false, details: "", liens: [], choisi: !tr.options.some((o) => o.choisi) });
+        tout(); ouvrirTransport("option", j, tr.options.length - 1, true, b);
+        break;
+      }
+      case "surplace-ouvrir": ouvrirTransport("surplace", -1, k, false, b); break;
+      case "surplace-ajouter": {
+        const t = lesTransports(e);
+        t.surPlace.push({ nom: "", details: "", liens: [] });
+        tout(); ouvrirTransport("surplace", -1, t.surPlace.length - 1, true, b);
+        break;
+      }
       case "ajouter-etape": ouvrirAjout(b); break;
       case "suppr-etape": supprimerEtape(+b.dataset.i, b); break;
       case "exporter": exporter(); break;
@@ -627,6 +700,100 @@
         tab.splice(k, 1);
         surFermer = null; fermerFenetre(); tout();
         toast((type === "act" ? "Activité" : "Hôtel") + " supprimé" + (type === "act" ? "e" : ""), () => { brouillon = sauvegarde; tout(); });
+      }
+      apercu();
+    });
+    f.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.tagName === "INPUT") fermer(true); });
+  }
+
+  // ----- Un trajet, une option de trajet ou un lieu « sur place » -----
+  function lesTransports(e) { return e.transports || (e.transports = { trajets: [], surPlace: [] }); }
+  function ouvrirTransport(type, j, k, nouveau, declencheur) {
+    const e = brouillon.etapes[sel];
+    const t = lesTransports(e);
+    const tab = type === "trajet" ? t.trajets : type === "option" ? t.trajets[j].options : t.surPlace;
+    const idx = type === "trajet" ? j : k;
+    const item = tab[idx];
+    const copie = clone(item);
+    const cleNomItem = type === "trajet" ? "titre" : "nom";
+    const fermer = (garder) => {
+      surFermer = null;
+      if (!garder) { if (nouveau) tab.splice(idx, 1); else tab[idx] = copie; }
+      else if (nouveau && !String(item[cleNomItem]).trim()) tab.splice(idx, 1); // rien tapé : on n'ajoute rien
+      fermerFenetre(); tout();
+    };
+    surFermer = () => fermer(false);
+    const champLiens = `
+      <div class="groupe"><div class="groupe-ligne" style="align-items:flex-start"><label for="tLiens" style="padding-top:12px">Liens</label><textarea id="tLiens" data-t-liens placeholder="Un lien par ligne. Tu peux mettre un nom avant :\nGiant Ibis https://www.giantibis.com">${esc(liensEnTexte(item.liens))}</textarea></div></div>`;
+    let titre, corps, supprTexte;
+    if (type === "trajet") {
+      titre = nouveau ? "Nouveau trajet" : "Trajet";
+      supprTexte = "Supprimer ce trajet";
+      corps = `
+        <div class="groupe">
+          <div class="groupe-ligne"><label for="tTitre">Titre</label><input id="tTitre" data-t="titre" value="${esc(item.titre)}" placeholder="Ex. : Aller à Kampot" data-premier></div>
+          <div class="groupe-ligne" style="align-items:flex-start"><label for="tNote" style="padding-top:12px">Note</label><textarea id="tNote" data-t="note" placeholder="Ex. : Horaires à confirmer">${esc(item.note)}</textarea></div>
+        </div>
+        <p style="margin:0 6px;font-size:13px;line-height:1.4;color:var(--texte-doux)">Les options (bus, bateau, taxi…) s'ajoutent sous le trajet, dans la fiche.</p>`;
+    } else if (type === "option") {
+      titre = nouveau ? "Nouvelle option" : "Option de trajet";
+      supprTexte = "Supprimer cette option";
+      corps = `
+        <div class="groupe">
+          <div class="groupe-ligne"><label for="tNom">Nom</label><input id="tNom" data-t="nom" value="${esc(item.nom)}" placeholder="Ex. : Bus VIP, ferry, taxi…" data-premier></div>
+          <div class="groupe-ligne"><label for="tMin">Prix</label><input id="tMin" data-t="min" inputmode="decimal" value="${item.min ? String(item.min).replace(".", ",") : ""}" placeholder="0 = gratuit" style="max-width:110px"><span aria-hidden="true" style="color:var(--texte-doux)">à</span><label class="cache-texte" for="tMax">Prix maximum (facultatif)</label><input id="tMax" data-t="max" inputmode="decimal" value="${item.max ? String(item.max).replace(".", ",") : ""}" placeholder="max. (facultatif)"></div>
+          <div class="groupe-ligne"><span class="lbl" id="tParLbl">Le prix est</span><div class="segment" role="group" aria-labelledby="tParLbl"><button type="button" data-t-groupe="0" aria-pressed="${!item.groupe}">par personne</button><button type="button" data-t-groupe="1" aria-pressed="${!!item.groupe}">pour le groupe</button></div></div>
+          <div class="groupe-ligne" style="align-items:flex-start"><label for="tDetails" style="padding-top:12px">Détails</label><textarea id="tDetails" data-t="details" placeholder="Horaires, durée, d'où ça part…">${esc(item.details)}</textarea></div>
+        </div>
+        ${champLiens}
+        <div class="groupe"><div class="groupe-ligne" style="justify-content:space-between"><span style="display:flex;flex-direction:column"><span id="tChoisiLbl" style="font-size:15px">C'est l'option choisie</span><small style="font-size:12px;color:var(--texte-doux)">Comptée dans le budget</small></span><button type="button" class="interrupteur" role="switch" aria-checked="${item.choisi}" aria-labelledby="tChoisiLbl" data-t-choisi><span></span></button></div></div>`;
+    } else {
+      titre = nouveau ? "Nouveau lieu" : "Sur place";
+      supprTexte = "Supprimer ce lieu";
+      corps = `
+        <div class="groupe">
+          <div class="groupe-ligne"><label for="tNom">Lieu</label><input id="tNom" data-t="nom" value="${esc(item.nom)}" placeholder="Ex. : Palais Royal, port…" data-premier></div>
+          <div class="groupe-ligne" style="align-items:flex-start"><label for="tDetails" style="padding-top:12px">Comment y aller</label><textarea id="tDetails" data-t="details" placeholder="Ex. : tuktuk ~5 min · ~2–4 €">${esc(item.details)}</textarea></div>
+        </div>
+        ${champLiens}`;
+    }
+    ouvrirFenetre(`
+      <div class="fenetre" role="dialog" aria-modal="true" aria-labelledby="tFenTitre">
+        <div class="fenetre-haut">
+          <button type="button" class="lien-texte" data-t-annuler>Annuler</button>
+          <h2 id="tFenTitre">${titre}</h2>
+          <button type="button" class="lien-texte" data-t-ok>OK</button>
+        </div>
+        <div class="fenetre-corps">${corps}
+          ${nouveau ? "" : `<button type="button" class="bouton-danger" data-t-suppr>${supprTexte}</button>`}
+        </div>
+      </div>`, declencheur);
+
+    const f = fen.querySelector(".fenetre");
+    f.addEventListener("input", (ev) => {
+      const tg = ev.target;
+      if (tg.hasAttribute("data-t-liens")) item.liens = texteEnLiens(tg.value);
+      else if (tg.dataset.t) item[tg.dataset.t] = ["min", "max"].includes(tg.dataset.t) ? nombre(tg.value) : tg.value;
+      else return;
+      liste(); apercu();
+    });
+    f.addEventListener("click", (ev) => {
+      const b = ev.target.closest("button");
+      if (!b) return;
+      if (b.hasAttribute("data-t-annuler")) fermer(false);
+      else if (b.hasAttribute("data-t-ok")) fermer(true);
+      else if (b.dataset.tGroupe != null) {
+        item.groupe = b.dataset.tGroupe === "1";
+        f.querySelectorAll("[data-t-groupe]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.tGroupe === b.dataset.tGroupe)));
+      } else if (b.hasAttribute("data-t-choisi")) {
+        item.choisi = !item.choisi;
+        if (item.choisi) tab.forEach((o) => { if (o !== item) o.choisi = false; });
+        b.setAttribute("aria-checked", String(item.choisi));
+      } else if (b.hasAttribute("data-t-suppr")) {
+        const sauvegarde = clone(brouillon);
+        tab.splice(idx, 1);
+        surFermer = null; fermerFenetre(); tout();
+        toast((type === "trajet" ? "Trajet supprimé" : type === "option" ? "Option supprimée" : "Lieu supprimé"), () => { brouillon = sauvegarde; tout(); });
       }
       apercu();
     });

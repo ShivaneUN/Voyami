@@ -88,8 +88,67 @@ function calculerBudget(v, pers) {
       actMin += min * fois; actMax += max * fois;
     });
   });
-  const transport = (Number(v.transportParPersonne) || 0) * pers;
-  return { hotels, actMin, actMax, transport, min: hotels + actMin + transport, max: hotels + actMax + transport };
+  const t = budgetTransport(v, pers);
+  return { hotels, actMin, actMax, transport: t.min, transportMax: t.max, min: hotels + actMin + t.min, max: hotels + actMax + t.max };
+}
+
+// ---------- Transports ----------
+// Le transport compté = l'option choisie de chaque trajet (× personnes, sauf « pour le groupe »).
+// S'il n'y a encore aucun trajet nulle part, on garde l'ancien total « par personne ».
+function aDesTransports(v) { return v.etapes.some((e) => e.transports); }
+function budgetTransport(v, pers) {
+  if (!aDesTransports(v)) { const t = (Number(v.transportParPersonne) || 0) * pers; return { min: t, max: t }; }
+  let min = 0, max = 0;
+  v.etapes.forEach((e) => {
+    ((e.transports && e.transports.trajets) || []).forEach((tr) => {
+      const o = (tr.options || []).find((x) => x.choisi);
+      if (!o) return;
+      const fois = o.groupe ? 1 : pers;
+      const a = Number(o.min) || 0, b = Number(o.max) > a ? Number(o.max) : a;
+      min += a * fois; max += b * fois;
+    });
+  });
+  return { min, max };
+}
+// Un lien : { texte, url }. On montre le nom, sinon le nom du site.
+function domaine(url) { try { return new URL(url).hostname.replace(/^www\./, ""); } catch (e) { return "lien"; } }
+function normaliserLiens(ls) {
+  return (Array.isArray(ls) ? ls : []).map((l) => ({ texte: String((l && l.texte) || "").trim(), url: String((l && l.url) || "").trim() })).filter((l) => lienSur(l.url));
+}
+// Texte « un lien par ligne » ⇄ liste de liens (« Giant Ibis https://… »)
+function liensEnTexte(ls) { return (ls || []).map((l) => (l.texte ? l.texte + " " : "") + l.url).join("\n"); }
+function texteEnLiens(t) {
+  return String(t || "").split("\n").map((ligne) => {
+    const m = ligne.match(/https?:\/\/\S+/i);
+    if (!m) return null;
+    const texte = (ligne.slice(0, m.index) + ligne.slice(m.index + m[0].length)).replace(/[\s:—–-]+$/, "").trim();
+    return { texte, url: m[0] };
+  }).filter(Boolean);
+}
+function normaliserTransports(t) {
+  return {
+    trajets: ((t && t.trajets) || []).map((tr) => ({
+      titre: tr.titre || "", note: tr.note || "",
+      options: (tr.options || []).map((o) => ({
+        nom: o.nom || "", min: Number(o.min) || 0, max: Number(o.max) || 0, groupe: !!o.groupe,
+        details: o.details || "", liens: normaliserLiens(o.liens), choisi: !!o.choisi
+      }))
+    })),
+    surPlace: ((t && t.surPlace) || []).map((sp) => ({ nom: sp.nom || "", details: sp.details || "", liens: normaliserLiens(sp.liens) }))
+  };
+}
+// Reprend les transports de l'ancienne version pour les étapes qui n'en ont pas encore
+function cleNom(n) { return String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+function completerTransports(v) {
+  if (typeof TRANSPORTS_PAR_DEFAUT === "undefined") return v;
+  const parNom = {};
+  Object.keys(TRANSPORTS_PAR_DEFAUT).forEach((k) => { parNom[cleNom(k)] = TRANSPORTS_PAR_DEFAUT[k]; });
+  v.etapes.forEach((e) => {
+    if (e.transports) return;
+    const t = parNom[cleNom(e.nom)];
+    if (t) e.transports = normaliserTransports(t);
+  });
+  return v;
 }
 
 // ---------- Chargement / enregistrement ----------
@@ -110,11 +169,17 @@ function normaliser(v) {
     activites: (e.activites || []).map((a) => ({
       nom: a.nom || "", min: Number(a.min) || 0, max: Number(a.max) || 0, groupe: !!a.groupe,
       lien: a.lien || "", note: a.note || "", inclus: a.inclus !== false
-    }))
+    })),
+    transports: e.transports ? normaliserTransports(e.transports) : null
   }));
   return n;
 }
 async function chargerVoyage() {
+  const v = await chargerVoyageBrut();
+  if (v && SLUG_VOYAGE === "cambodge") completerTransports(v);
+  return v;
+}
+async function chargerVoyageBrut() {
   // 0. En ligne (Cloudflare) : le voyage partagé, le même pour tout le monde
   if (window.Nuage && await Nuage.pret) {
     try {
@@ -243,8 +308,52 @@ function dessinerFiche() {
     const hors = a.inclus === false ? `<small>Pas compté dans le budget</small>` : "";
     return `<li class="${a.inclus === false ? "hors" : ""}"><span class="act-nom"><span>${esc(a.nom)}${note}${hors}</span></span><span class="act-droite"><span class="act-prix${gratuit ? " gratuit" : ""}">${prix}</span>${bouton}</span></li>`;
   }).join("") : `<li><span class="vide">Pas encore d'activité.</span></li>`;
+  dessinerTransports(e);
   fiche.querySelector(".fiche-corps").scrollTop = 0;
   if (window.dessinerAlbum) window.dessinerAlbum(e);
+}
+
+function liensHtml(ls) {
+  return (ls || []).map((l) => `<a class="tr-lien" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.texte || domaine(l.url))} ↗</a>`).join("");
+}
+function dessinerTransports(e) {
+  const zone = $("ficheTransport");
+  if (!zone) return;
+  const t = e.transports;
+  const vide = !t || (!t.trajets.length && !t.surPlace.length);
+  $("ficheTransportTitre").hidden = vide;
+  zone.hidden = vide;
+  if (vide) { zone.innerHTML = ""; return; }
+  const trajets = t.trajets.map((tr) => `
+    <div class="tr-trajet">
+      <p class="tr-titre">${esc(tr.titre || "Trajet")}</p>
+      ${tr.note ? `<p class="tr-note">${esc(tr.note)}</p>` : ""}
+      <ul class="tr-options">
+        ${tr.options.map((o) => {
+          const gratuit = !o.min && !o.max;
+          return `<li class="${o.choisi ? "choisi" : ""}">
+            <div class="tr-haut">
+              <span class="tr-nom">${esc(o.nom || "Option")}${o.choisi ? ` <span class="tr-badge">Choisi</span>` : ""}</span>
+              <span class="act-prix${gratuit ? " gratuit" : ""}">${gratuit ? "Gratuit" : plage(o.min, o.max) + (o.groupe ? " (groupe)" : " / pers.")}</span>
+            </div>
+            ${o.details ? `<p class="tr-details">${esc(o.details)}</p>` : ""}
+            ${o.liens.length ? `<div class="tr-liens">${liensHtml(o.liens)}</div>` : ""}
+          </li>`;
+        }).join("") || `<li><span class="vide">Pas encore d'option.</span></li>`}
+      </ul>
+    </div>`).join("");
+  const surPlace = t.surPlace.length ? `
+    <div class="tr-trajet">
+      <p class="tr-titre">Sur place, depuis l'hôtel</p>
+      <ul class="tr-options">
+        ${t.surPlace.map((sp) => `<li>
+          <div class="tr-haut"><span class="tr-nom">${esc(sp.nom || "Lieu")}</span></div>
+          ${sp.details ? `<p class="tr-details">${esc(sp.details)}</p>` : ""}
+          ${sp.liens.length ? `<div class="tr-liens">${liensHtml(sp.liens)}</div>` : ""}
+        </li>`).join("")}
+      </ul>
+    </div>` : "";
+  zone.innerHTML = surPlace + trajets;
 }
 
 function dessinerBudget() {
@@ -252,7 +361,7 @@ function dessinerBudget() {
   $("budgetTitre").textContent = "Total · " + personnes + " pers.";
   $("budgetTotal").textContent = Math.round(b.min).toLocaleString("fr-FR") + (Math.round(b.max) > Math.round(b.min) ? " – " + Math.round(b.max).toLocaleString("fr-FR") : "") + " €";
   $("budgetDetail").textContent = "Hôtels " + Math.round(b.hotels) + " € · Activités " + Math.round(b.actMin) +
-    (Math.round(b.actMax) > Math.round(b.actMin) ? "–" + Math.round(b.actMax) : "") + " € · Transport " + Math.round(b.transport) +
+    (Math.round(b.actMax) > Math.round(b.actMin) ? "–" + Math.round(b.actMax) : "") + " € · Transport " + Math.round(b.transport) + (Math.round(b.transportMax) > Math.round(b.transport) ? "–" + Math.round(b.transportMax) : "") +
     " € · ≈ " + (b.min * EUR_EN_RIELS / 1e6).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " M de riels · hors vols et repas";
   $("nbPers").textContent = personnes;
   $("nbPers2").textContent = personnes;

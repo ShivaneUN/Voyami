@@ -502,3 +502,28 @@ body.vis-ouverte { overflow: hidden; }
   .entete { grid-template-columns: minmax(0, 1fr); padding-top: 48px; }
   .entete-titre { grid-column: 1; }
 }
+
+/* ==========================================================
+   TRANSPORT (dans la fiche d'une étape)
+   ========================================================== */
+.transports { display: flex; flex-direction: column; gap: 10px; }
+.tr-trajet { background: #fff; border-radius: 16px; padding: 12px 14px; box-shadow: 0 1px 6px rgba(122, 46, 14, 0.06); }
+.tr-titre { margin: 0; font-size: 15px; font-weight: 700; }
+.tr-note { margin: 2px 0 0; font-size: 13px; line-height: 1.4; color: var(--texte-doux); }
+.tr-options { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.tr-options li { border: 1.5px solid var(--trait); border-radius: 12px; padding: 9px 12px; }
+.tr-options li.choisi { border-color: var(--couleur); background: var(--teinte); }
+.tr-haut { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 14px; }
+.tr-nom { font-weight: 600; }
+.tr-badge { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 980px; background: var(--couleur); color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
+.tr-details { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: #4a3f35; white-space: pre-line; }
+.tr-liens { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.tr-lien { display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; border-radius: 980px; background: var(--beige); color: var(--couleur); font-size: 13px; font-weight: 600; text-decoration: none; }
+.tr-lien:hover { text-decoration: underline; }
+.ed-trajet { border-bottom: 1px solid #f0e2cf; }
+.ed-trajet:last-of-type { border-bottom: 0; }
+.ed-trajet-haut { display: flex; align-items: center; gap: 8px; padding: 4px 6px 0 12px; background: #fffaf3; }
+.ed-trajet-haut .ed-item-btn strong { font-size: 14px; }
+.ed-trajet .ed-item { padding-left: 4px; }
+.ed-trajet .ajouter { font-size: 13px; min-height: 42px; padding-left: 56px !important; }
+.fenetre #tDetails, .fenetre #tLiens, .fenetre #tNote { min-height: 96px; }

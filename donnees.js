@@ -118,3 +118,281 @@ const VOYAGE_PAR_DEFAUT = {
     }
   ]
 };
+
+// ==========================================================
+//  LES TRANSPORTS DE DÉPART (repris de l'ancienne version)
+//  Pour chaque étape :
+//  - trajets : pour aller à l'étape suivante. Chaque trajet a
+//    plusieurs options ; celle qui a choisi: true est comptée
+//    dans le budget (prix par personne, sauf groupe: true)
+//  - surPlace : comment aller aux visites depuis l'hôtel
+//  Si une étape en ligne n'a pas encore de transports, le site
+//  reprend ceux-ci automatiquement (en cherchant le même nom).
+// ==========================================================
+const TRANSPORTS_PAR_DEFAUT = {
+  "Siem Reap": {
+    "surPlace": [],
+    "trajets": [
+      {
+        "titre": "Aller à Battambang",
+        "note": "Horaires et prix à confirmer. Coche l’option choisie.",
+        "options": [
+          {
+            "nom": "MINI BUS",
+            "min": 7,
+            "max": 0,
+            "details": "DEPART 6H30/8H30/12H30/15H30 - durée 3H",
+            "liens": [],
+            "choisi": true,
+            "groupe": false
+          }
+        ]
+      }
+    ]
+  },
+  "Battambang": {
+    "surPlace": [],
+    "trajets": [
+      {
+        "titre": "Aller à Koh Kong / Tatai",
+        "note": "Peu de bus directs — souvent 2 segments ou chauffeur privé. Les lodges organisent souvent le transfert.",
+        "options": [
+          {
+            "nom": "TAXI VAN PRIVE",
+            "min": 127,
+            "max": 0,
+            "details": "Porte a porte",
+            "liens": [
+              {
+                "texte": "getyourguide.com",
+                "url": "https://www.getyourguide.com/fr-fr/battambang-l145944/transfert-en-taxi-prive-entre-battambang-et-koh-kong-t867517?_pc=1,2&date_from=2026-12-13"
+              }
+            ],
+            "choisi": true,
+            "groupe": false
+          }
+        ]
+      }
+    ]
+  },
+  "Khemarak Phoumin": {
+    "surPlace": [],
+    "trajets": [
+      {
+        "titre": "Aller à Sihanoukville",
+        "note": "Remonter d’abord vers la route (Tatai / Koh Kong) puis bus vers la côte.",
+        "options": [
+          {
+            "nom": "BUS",
+            "min": 11,
+            "max": 0,
+            "details": "Trajet 5H30 Depart a 13H",
+            "liens": [
+              {
+                "texte": "12go.asia",
+                "url": "https://12go.asia/en/bus/koh-kong-virak-buntham/sihanoukville?date=2026-07-28"
+              }
+            ],
+            "choisi": true,
+            "groupe": false
+          }
+        ]
+      }
+    ]
+  },
+  "Sihanoukville": {
+    "surPlace": [
+      {
+        "nom": "Port ferry (Autonomous Port)",
+        "details": "Tuktuk / Grab · ~€3–8 selon l’hôtel · arriver 30–45 min avant le ferry",
+        "liens": []
+      }
+    ],
+    "trajets": [
+      {
+        "titre": "Aller à Koh Rong Samloem (ferry)",
+        "note": "Départ : Sihanoukville Autonomous Port. ~45–60 min. A/R ouvert typique ~€25 · aller ~€12–15. Horaires indicatifs — reconfirmer en ligne.",
+        "options": [
+          {
+            "nom": "GTVC Speedboat",
+            "min": 14,
+            "max": 0,
+            "details": "→ Samloem (Saracen) : 9h · 12h · 15h (souvent aussi 8h, 11h, 14h, 16h)\n← retour : ~ 9h45 · 12h45 · 15h45",
+            "liens": [
+              {
+                "texte": "GTVC Speedboat",
+                "url": "https://gtvcspeedboatcambodia.com"
+              }
+            ],
+            "choisi": true,
+            "groupe": false
+          }
+        ]
+      }
+    ]
+  },
+  "Koh Rong Samloem": {
+    "surPlace": [],
+    "trajets": [
+      {
+        "titre": "Aller à Koh Ta Kiev",
+        "note": "Pas de liaison directe fiable — via Sihanoukville puis bateau Otres / Ream. Total ferry + bateau île.",
+        "options": [
+          {
+            "nom": "1) Ferry Samloem → Sihanoukville",
+            "min": 12,
+            "max": 15,
+            "details": "Mêmes compagnies :\nRetours typiques Saracen : 9h30–10h30 · 12h30–13h30 · 15h30–16h30\nSunBoo — compter ~30 min de marche jusqu’à Saracen avant le ferry (ou bateau-taxi)",
+            "liens": [
+              {
+                "texte": "GTVC",
+                "url": "https://www.gtvcspeedboatcambodia.com/"
+              },
+              {
+                "texte": "Buva Sea",
+                "url": "https://buvasea.com/"
+              },
+              {
+                "texte": "Island Speed Ferry",
+                "url": "https://islandspeedferry.com/"
+              }
+            ],
+            "choisi": false,
+            "groupe": false
+          }
+        ]
+      },
+      {
+        "titre": "Aller à Sihanoukville",
+        "note": "Horaires et prix à confirmer. Coche l’option choisie.",
+        "options": [
+          {
+            "nom": "GTVC Speedboat",
+            "min": 14,
+            "max": 0,
+            "details": "Samloem (Saracen) : 9h · 12h · 15h (souvent aussi 8h, 11h, 14h, 16h)\n← retour : ~ 9h45 · 12h45 · 15h45",
+            "liens": [
+              {
+                "texte": "",
+                "url": "https://gtvcspeedboatcambodia.com"
+              }
+            ],
+            "choisi": true,
+            "groupe": false
+          }
+        ]
+      }
+    ]
+  },
+  "Kampot": {
+    "surPlace": [
+      {
+        "nom": "Parc de Bokor",
+        "details": "Scooter ~€5–10 / jour · tuktuk / voiture journée ~€15–25\nKarma Traders — ~30 min · 15,7 km\nMontagne Boutique — ~30 min · 16,8 km",
+        "liens": []
+      },
+      {
+        "nom": "Kep",
+        "details": "Scooter ou tuktuk · A/R / demi-journée ~€15–25\nKarma Traders — ~30 min · 18,7 km\nMontagne Boutique — ~30 min · 17,9 km (légèrement plus proche)",
+        "liens": []
+      }
+    ],
+    "trajets": [
+      {
+        "titre": "Aller à Phnom Penh",
+        "note": "Plusieurs bus / jour. Départs tôt le matin fréquents.",
+        "options": [
+          {
+            "nom": "Bus VIP",
+            "min": 7,
+            "max": 12,
+            "details": "Pick-up possible près de Karma Traders / Montagne — demander à la réception",
+            "liens": [
+              {
+                "texte": "Giant Ibis",
+                "url": "https://www.giantibis.com/"
+              },
+              {
+                "texte": "Larryta",
+                "url": "https://larrytabus.com/"
+              },
+              {
+                "texte": "Virak Buntham",
+                "url": "https://www.vireakbuntham.com/"
+              },
+              {
+                "texte": "12Go",
+                "url": "https://12go.asia/"
+              }
+            ],
+            "choisi": false,
+            "groupe": false
+          },
+          {
+            "nom": "Minivan / taxi privé",
+            "min": 50,
+            "max": 80,
+            "details": "Porte-à-porte jusqu’à Cambodiana, Pavilion ou Apsor.",
+            "liens": [],
+            "choisi": false,
+            "groupe": false
+          },
+          {
+            "nom": "Via Kep (si jour d’excursion)",
+            "min": 30,
+            "max": 45,
+            "details": "Possible de remonter Kep → Phnom Penh en bus / van (moins de fréquences).",
+            "liens": [],
+            "choisi": false,
+            "groupe": false
+          }
+        ]
+      }
+    ]
+  },
+  "Phnom Penh": {
+    "surPlace": [
+      {
+        "nom": "Palais Royal",
+        "details": "Pavilion — à pied ~7 min · 0,56 km (Gratuit)\nApsor Palace — à pied ~7 min · 0,54 km (Gratuit)\nHotel Cambodiana — à pied ~9 min · 0,71 km · ou Grab ~€1–3",
+        "liens": []
+      },
+      {
+        "nom": "Musée national",
+        "details": "Pavilion — à pied ~10 min\nApsor Palace — à pied ~11 min\nCambodiana — à pied ~13 min · ou tuktuk ~€1–3",
+        "liens": []
+      },
+      {
+        "nom": "Croisière sunset",
+        "details": "Hotel Cambodiana — embarcadère devant l’hôtel (0 $)\nPavilion — tuktuk ~5 min · ~€2–4\nApsor Palace — tuktuk ~4 min · ~€2–4",
+        "liens": []
+      }
+    ],
+    "trajets": [
+      {
+        "titre": "Départ / aéroport",
+        "note": "Aéroport PNH ~30–60 min selon trafic.",
+        "options": [
+          {
+            "nom": "Grab / PassApp / taxi",
+            "min": 9,
+            "max": 15,
+            "details": "Depuis Cambodiana, Pavilion ou Apsor — tarif proche pour les trois (centre-ville).",
+            "liens": [],
+            "choisi": false,
+            "groupe": false
+          },
+          {
+            "nom": "Transfert hôtel",
+            "min": 15,
+            "max": 25,
+            "details": "Réserver la veille à la réception — pratique tôt le matin.",
+            "liens": [],
+            "choisi": false,
+            "groupe": false
+          }
+        ]
+      }
+    ]
+  }
+};
