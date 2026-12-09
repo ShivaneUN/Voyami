@@ -186,7 +186,7 @@ async function chargerVoyageBrut() {
       const v = await Nuage.lireVoyage(SLUG_VOYAGE);
       if (v && v.prive) return null; // voyage privé : introuvable pour les visiteurs
       if (v) {
-        INFO_VOYAGE = { titre: v.titre, visibilite: v.visibilite, afficher_prix: v.afficher_prix, afficher_budget: v.afficher_budget !== false };
+        INFO_VOYAGE = { titre: v.titre, visibilite: v.visibilite, afficher_prix: v.afficher_prix, afficher_budget: v.afficher_budget !== false, max_photos: v.max_photos || 30 };
         return normaliser(v.donnees && v.donnees.etapes ? v.donnees : { etapes: [] });
       }
       // Première fois : l'organisateur met en ligne le voyage du Cambodge

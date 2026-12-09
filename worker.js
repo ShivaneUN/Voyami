@@ -11,7 +11,7 @@
 //  site (pages, images, styles) est servi tel quel.
 // ==========================================================
 
-const MAX_PHOTOS_PAR_ETAPE = 30;
+const MAX_PHOTOS_CHOIX = [30, 50, 100];  // photos max par étape (réglable par voyage)
 const MAX_PHOTO_OCTETS = 1200000;      // 1,2 Mo après réduction dans le navigateur
 const DUREE_SESSION = 30 * 24 * 3600;  // 30 jours
 const VISIBILITES = ["prive", "lien", "public"];
@@ -35,8 +35,14 @@ async function preparer(db) {
     db.prepare(`CREATE INDEX IF NOT EXISTS commentaires_etape ON commentaires(etape)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS tentatives (ip TEXT NOT NULL, quand INTEGER NOT NULL)`)
   ]);
-  // Ajout du réglage « afficher le budget » (bases créées avant ce réglage)
-  try { await db.prepare("ALTER TABLE voyages ADD COLUMN afficher_budget INTEGER NOT NULL DEFAULT 1").run(); } catch (e) { /* déjà là */ }
+  // Colonnes ajoutées après coup (bases créées avant) : on ignore l'erreur si elles existent déjà
+  for (const sql of [
+    "ALTER TABLE voyages ADD COLUMN afficher_budget INTEGER NOT NULL DEFAULT 1",
+    "ALTER TABLE voyages ADD COLUMN max_photos INTEGER NOT NULL DEFAULT 30",
+    "ALTER TABLE photos ADD COLUMN jour TEXT",
+    "ALTER TABLE commentaires ADD COLUMN parent_id TEXT",
+    "ALTER TABLE commentaires ADD COLUMN orga INTEGER NOT NULL DEFAULT 0"
+  ]) { try { await db.prepare(sql).run(); } catch (e) { /* déjà là */ } }
   tablesPretes = true;
 }
 
@@ -48,6 +54,7 @@ const maintenant = () => new Date().toISOString();
 const texte = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
 const estId = (v) => /^[a-zA-Z0-9-]{8,64}$/.test(String(v || ""));
 const estSlug = (v) => /^[a-z0-9-]{1,60}$/.test(String(v || ""));
+const estJour = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
 const estEtape = (v) => /^[a-z0-9-]{1,60}\/[a-z0-9-]{1,80}$/.test(String(v || ""));
 const encodeur = new TextEncoder();
 
@@ -88,7 +95,7 @@ async function voyageVisible(db, slug, orga) {
 function versVoyage(r) {
   let donnees = {};
   try { donnees = JSON.parse(r.donnees); } catch (e) {}
-  return { slug: r.slug, titre: r.titre, donnees, visibilite: r.visibilite, afficher_prix: !!r.afficher_prix, afficher_budget: r.afficher_budget !== 0, modifie_le: r.modifie_le };
+  return { slug: r.slug, titre: r.titre, donnees, visibilite: r.visibilite, afficher_prix: !!r.afficher_prix, afficher_budget: r.afficher_budget !== 0, max_photos: r.max_photos || 30, modifie_le: r.modifie_le };
 }
 
 // ---------- Les routes /api ----------
@@ -181,6 +188,7 @@ async function api(requete, env, url) {
         if (c.visibilite !== undefined) { if (!VISIBILITES.includes(c.visibilite)) return erreur("Visibilité invalide"); champs.push("visibilite = ?"); valeurs.push(c.visibilite); }
         if (c.afficher_prix !== undefined) { champs.push("afficher_prix = ?"); valeurs.push(c.afficher_prix ? 1 : 0); }
         if (c.afficher_budget !== undefined) { champs.push("afficher_budget = ?"); valeurs.push(c.afficher_budget ? 1 : 0); }
+        if (c.max_photos !== undefined) { if (!MAX_PHOTOS_CHOIX.includes(Number(c.max_photos))) return erreur("Nombre de photos invalide"); champs.push("max_photos = ?"); valeurs.push(Number(c.max_photos)); }
         if (!champs.length) return json({ ok: true });
         champs.push("modifie_le = ?"); valeurs.push(maintenant());
         const r = await db.prepare(`UPDATE voyages SET ${champs.join(", ")} WHERE slug = ?`).bind(...valeurs, slug).run();
@@ -207,20 +215,24 @@ async function api(requete, env, url) {
       if (!(await voyageVisible(db, etape.split("/")[0], orga))) return erreur("Voyage introuvable", 404);
       if (methode === "GET") {
         const r = orga
-          ? await db.prepare("SELECT id, privee, cree_le FROM photos WHERE etape = ? ORDER BY cree_le").bind(etape).all()
-          : await db.prepare("SELECT id, privee, cree_le FROM photos WHERE etape = ? AND privee = 0 ORDER BY cree_le").bind(etape).all();
-        return json(r.results.map((p) => ({ id: p.id, privee: !!p.privee, cree_le: p.cree_le })));
+          ? await db.prepare("SELECT id, privee, jour, cree_le FROM photos WHERE etape = ? ORDER BY cree_le").bind(etape).all()
+          : await db.prepare("SELECT id, privee, jour, cree_le FROM photos WHERE etape = ? AND privee = 0 ORDER BY cree_le").bind(etape).all();
+        return json(r.results.map((p) => ({ id: p.id, privee: !!p.privee, jour: p.jour || null, cree_le: p.cree_le })));
       }
       if (methode === "POST") {
         if (!orga) return erreur("Réservé à l'organisateur", 401);
+        const v = await db.prepare("SELECT max_photos FROM voyages WHERE slug = ?").bind(etape.split("/")[0]).first();
+        const max = (v && v.max_photos) || 30;
         const n = await db.prepare("SELECT COUNT(*) AS n FROM photos WHERE etape = ?").bind(etape).first();
-        if (n.n >= MAX_PHOTOS_PAR_ETAPE) return erreur("Maximum " + MAX_PHOTOS_PAR_ETAPE + " photos par étape", 409);
+        if (n.n >= max) return erreur("Maximum " + max + " photos par étape", 409);
+        const jour = url.searchParams.get("jour");
+        if (jour && !estJour(jour)) return erreur("Jour invalide");
         const octets = new Uint8Array(await requete.arrayBuffer());
         if (!octets.length || octets.length > MAX_PHOTO_OCTETS) return erreur("Photo trop lourde", 413);
         if (!(octets[0] === 0xff && octets[1] === 0xd8)) return erreur("Seules les photos JPEG sont acceptées", 415);
         let s = ""; for (let i = 0; i < octets.length; i += 32768) s += String.fromCharCode.apply(null, octets.subarray(i, i + 32768));
         const nouvelId = crypto.randomUUID();
-        await db.prepare("INSERT INTO photos (id, etape, image, privee, cree_le) VALUES (?, ?, ?, 0, ?)").bind(nouvelId, etape, btoa(s), maintenant()).run();
+        await db.prepare("INSERT INTO photos (id, etape, image, privee, jour, cree_le) VALUES (?, ?, ?, 0, ?, ?)").bind(nouvelId, etape, btoa(s), jour || null, maintenant()).run();
         return json({ id: nouvelId }, 201);
       }
     } else {
@@ -235,7 +247,11 @@ async function api(requete, env, url) {
       if (!orga) return erreur("Réservé à l'organisateur", 401);
       if (methode === "PATCH") {
         const c = await requete.json().catch(() => ({}));
-        await db.prepare("UPDATE photos SET privee = ? WHERE id = ?").bind(c.privee ? 1 : 0, id).run();
+        if (c.privee !== undefined) await db.prepare("UPDATE photos SET privee = ? WHERE id = ?").bind(c.privee ? 1 : 0, id).run();
+        if (c.jour !== undefined) {
+          if (c.jour !== null && !estJour(c.jour)) return erreur("Jour invalide");
+          await db.prepare("UPDATE photos SET jour = ? WHERE id = ?").bind(c.jour, id).run();
+        }
         return json({ ok: true });
       }
       if (methode === "DELETE") {
@@ -256,8 +272,8 @@ async function api(requete, env, url) {
       if (methode === "GET") {
         if (!estEtape(etape)) return erreur("Étape invalide");
         if (!(await voyageVisible(db, etape.split("/")[0], orga))) return erreur("Voyage introuvable", 404);
-        const r = await db.prepare("SELECT id, nom, texte, photo_id, cree_le FROM commentaires WHERE etape = ? ORDER BY cree_le").bind(etape).all();
-        return json(r.results);
+        const r = await db.prepare("SELECT id, nom, texte, photo_id, parent_id, orga, cree_le FROM commentaires WHERE etape = ? ORDER BY cree_le").bind(etape).all();
+        return json(r.results.map((c) => ({ ...c, orga: !!c.orga })));
       }
       if (methode === "POST") {
         const c = await requete.json().catch(() => ({}));
@@ -267,9 +283,17 @@ async function api(requete, env, url) {
         if (!t) return erreur("Le commentaire est vide");
         if (!estId(c.id) || !/^[a-f0-9]{20,100}$/.test(String(c.jeton || ""))) return erreur("Commentaire invalide");
         const photo = estId(c.photo_id) ? c.photo_id : null;
+        // Une réponse : elle répond à un commentaire de la même étape (pas à une autre réponse)
+        let parent = null;
+        if (c.parent_id) {
+          if (!estId(c.parent_id)) return erreur("Commentaire introuvable", 404);
+          const p = await db.prepare("SELECT id FROM commentaires WHERE id = ? AND etape = ? AND parent_id IS NULL").bind(c.parent_id, c.etape).first();
+          if (!p) return erreur("Commentaire introuvable", 404);
+          parent = p.id;
+        }
         try {
-          await db.prepare("INSERT INTO commentaires (id, etape, nom, texte, photo_id, jeton, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?)")
-            .bind(c.id, c.etape, texte(c.nom, 40) || "Anonyme", t, photo, c.jeton, maintenant()).run();
+          await db.prepare("INSERT INTO commentaires (id, etape, nom, texte, photo_id, parent_id, orga, jeton, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .bind(c.id, c.etape, texte(c.nom, 40) || "Anonyme", t, photo, parent, orga ? 1 : 0, c.jeton, maintenant()).run();
         } catch (e) { return erreur("Commentaire déjà envoyé", 409); }
         return json({ ok: true }, 201);
       }
@@ -279,7 +303,10 @@ async function api(requete, env, url) {
       const r = orga
         ? await db.prepare("DELETE FROM commentaires WHERE id = ?").bind(id).run()
         : await db.prepare("DELETE FROM commentaires WHERE id = ? AND jeton = ?").bind(id, jeton).run();
-      return r.meta.changes ? json({ ok: true }) : erreur("Tu ne peux pas supprimer ce commentaire", 403);
+      if (!r.meta.changes) return erreur("Tu ne peux pas supprimer ce commentaire", 403);
+      // Ses réponses partent avec lui
+      await db.prepare("DELETE FROM commentaires WHERE parent_id = ?").bind(id).run();
+      return json({ ok: true });
     }
   }
 

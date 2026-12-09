@@ -68,13 +68,14 @@
     // ---------- Photos ----------
     listerPhotos: (etape) => appel("photos?etape=" + encodeURIComponent(etape)),
     urlPhoto: (id) => "/api/photos/" + encodeURIComponent(id),
-    async envoyerPhoto(etape, blob) {
-      const r = await fetch("/api/photos?etape=" + encodeURIComponent(etape), { method: "POST", credentials: "same-origin", headers: { "content-type": "image/jpeg" }, body: blob });
+    async envoyerPhoto(etape, blob, jour) {
+      const r = await fetch("/api/photos?etape=" + encodeURIComponent(etape) + (jour ? "&jour=" + encodeURIComponent(jour) : ""), { method: "POST", credentials: "same-origin", headers: { "content-type": "image/jpeg" }, body: blob });
       const data = await r.json().catch(() => null);
       if (!r.ok) throw new Error((data && data.erreur) || "Erreur");
       return data;
     },
     rendrePrivee: (id, privee) => appel("photos/" + encodeURIComponent(id), { method: "PATCH", corps: { privee } }),
+    changerJour: (id, jour) => appel("photos/" + encodeURIComponent(id), { method: "PATCH", corps: { jour } }),
     supprimerPhoto: (id) => appel("photos/" + encodeURIComponent(id), { method: "DELETE" }),
 
     // ---------- Commentaires ----------

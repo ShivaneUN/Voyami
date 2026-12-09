@@ -527,3 +527,46 @@ body.vis-ouverte { overflow: hidden; }
 .ed-trajet .ed-item { padding-left: 4px; }
 .ed-trajet .ajouter { font-size: 13px; min-height: 42px; padding-left: 56px !important; }
 .fenetre #tDetails, .fenetre #tLiens, .fenetre #tNote { min-height: 96px; }
+
+/* ==========================================================
+   ALBUM RANGÉ PAR JOUR, ENVOI DE PHOTOS, RÉPONSES
+   ========================================================== */
+.album-contenu { display: flex; flex-direction: column; gap: 12px; }
+.album-jours { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
+.album-jours button { flex-shrink: 0; min-height: 36px; padding: 0 12px; border-radius: 980px; border: 1px solid #e8dccb; background: #fff; color: var(--brun); font-size: 13px; font-weight: 600; }
+.album-jours button[aria-selected="true"] { background: var(--brun); border-color: var(--brun); color: #fff; }
+.album-jour-titre { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--brun); }
+.album-jour-titre span { font-weight: 500; color: var(--texte-doux); }
+.album-orga #albumCompte { font-weight: 600; color: var(--texte); }
+
+.envoi .fenetre-corps { gap: 14px; }
+.envoi-compte { margin: 0; font-size: 14px; color: var(--texte-doux); }
+.envoi-trop { color: var(--danger); font-size: 13px; }
+.envoi-liste { display: flex; flex-direction: column; gap: 10px; }
+.envoi-photo { display: flex; gap: 12px; background: #fff; border-radius: 16px; padding: 10px; box-shadow: 0 1px 6px rgba(122, 46, 14, 0.06); }
+.envoi-photo img { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; flex-shrink: 0; background: var(--beige); }
+.envoi-photo > div { flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.envoi-photo p { margin: 0; font-size: 12px; color: var(--texte-doux); }
+.envoi-photo p.envoi-a-choisir { color: var(--danger); font-weight: 600; }
+.envoi-jours { display: flex; gap: 4px; flex-wrap: wrap; }
+.envoi-jours button { min-height: 32px; padding: 0 9px; border-radius: 980px; border: 1px solid #e8dccb; background: #fff; color: var(--brun); font-size: 12px; font-weight: 600; }
+.envoi-jours button[aria-checked="true"] { background: var(--brun); border-color: var(--brun); color: #fff; }
+.envoi-max { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #fff; border-radius: 16px; padding: 10px 12px; font-size: 14px; font-weight: 500; }
+.envoi-max .segments { flex: 0 0 auto; }
+.envoi-max .segments button { min-width: 48px; padding: 0 8px; }
+.envoi .bouton:disabled { opacity: 0.55; }
+
+.com-repondre { margin: 4px 0 0 -2px; min-height: 32px; padding: 0 2px; border: 0; background: transparent; color: var(--orange); font-size: 13px; font-weight: 600; }
+.com-reponses { list-style: none; }
+.com-reponses ul { list-style: none; margin: 0; padding: 0 0 0 26px; display: flex; flex-direction: column; gap: 8px; }
+.com.reponse { position: relative; padding: 10px 12px; border-radius: 14px; box-shadow: none; border: 1px solid #f1e8dc; }
+.com.reponse::before { content: ""; position: absolute; left: -15px; top: -8px; height: 26px; width: 10px; border-left: 2px solid #e0cdb5; border-bottom: 2px solid #e0cdb5; border-bottom-left-radius: 8px; }
+.com.par-orga.reponse { background: #e3f3e8; border-color: #cfe9d7; }
+.com-reponse-a { display: flex; align-items: center; gap: 8px; background: #fbecd9; border-radius: 10px; padding: 4px 4px 4px 10px; font-size: 13px; color: var(--brun); }
+.com-reponse-a[hidden] { display: none; }
+.com-reponse-a span { flex-grow: 1; }
+.com-annuler { width: 36px; height: 36px; border-radius: 50%; border: 0; background: #fff; color: var(--brun); display: flex; align-items: center; justify-content: center; }
+
+.vis-bas { flex-direction: column; align-items: center; gap: 10px; }
+.vis-jour { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #ddd; }
+.vis-jour select { min-height: 40px; border-radius: 10px; border: 0; padding: 0 10px; font: inherit; font-size: 14px; background: #2a2a2a; color: #fff; }
