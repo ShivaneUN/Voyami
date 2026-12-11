@@ -35,6 +35,23 @@
         <button type="button" class="bouton clair seul-orga" data-partager>Partager</button>
         <button type="button" class="bouton clair" data-modifier>Modifier le voyage</button>
       </div>
+      <div class="conv-zone">
+        <button type="button" class="conv-bouton" id="convBouton" aria-expanded="false" aria-controls="convPanneau">Convertir</button>
+        <section class="conv-panneau" id="convPanneau" hidden aria-label="Convertisseur de devises">
+          <div class="conv-ligne">
+            <input class="saisie" type="number" id="convMontant" value="100" min="0" step="any" aria-label="Montant à convertir">
+            <select class="saisie" id="convBase" aria-label="Devise de départ">
+              <option value="EUR">EUR</option>
+              <option value="USD">USD</option>
+              <option value="KHR">KHR</option>
+            </select>
+          </div>
+          <p class="conv-titre">Devises d'arrivée</p>
+          <div class="conv-puces" id="convPuces"></div>
+          <div class="conv-resultats" id="convResultats" aria-live="polite"></div>
+          <p class="conv-note" id="convNote">Taux indicatifs. Le change réel peut varier.</p>
+        </section>
+      </div>
       <div class="orga" id="orga" hidden>
         <button type="button" class="orga-bouton" id="orgaBouton" aria-expanded="false">
           <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="3" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M2.5 14.5c.8-3 3-4.3 5.5-4.3s4.7 1.3 5.5 4.3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
@@ -224,5 +241,6 @@
   <script src="modifier.js"></script>
   <script src="partage.js"></script>
   <script src="album.js"></script>
+  <script src="convertisseur.js"></script>
 </body>
 </html>

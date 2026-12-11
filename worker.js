@@ -103,6 +103,8 @@ async function api(requete, env, url) {
   const db = env.DB;
   // Diagnostic : /api/etat dit si la base et le mot de passe sont bien réglés
   if (url.pathname === "/api/etat") return json({ programme: true, base: !!db, motDePasse: !!env.MOT_DE_PASSE });
+  // Taux de change (Frankfurter), gardés 6 heures pour ne pas appeler trop souvent
+  if (url.pathname === "/api/taux" && requete.method === "GET") return tauxDeChange(requete, url);
   if (!db) return erreur("Base de données non reliée", 500);
   await preparer(db);
   const methode = requete.method;
@@ -311,6 +313,27 @@ async function api(requete, env, url) {
   }
 
   return erreur("Adresse inconnue", 404);
+}
+
+// ---------- Taux de change ----------
+async function tauxDeChange(requete, url) {
+  const base = (url.searchParams.get("base") || "EUR").toUpperCase();
+  if (!/^[A-Z]{3}$/.test(base)) return erreur("Devise inconnue", 400);
+  const cle = new Request(url.origin + "/cache-taux/" + base);
+  const cache = caches.default;
+  let reponse = await cache.match(cle);
+  if (!reponse) {
+    const r = await fetch("https://api.frankfurter.dev/v2/rates?base=" + base);
+    if (!r.ok) return erreur("Taux indisponibles pour le moment", 502);
+    const liste = await r.json();
+    const taux = {};
+    let date = "";
+    for (const ligne of liste) { taux[ligne.quote] = ligne.rate; date = ligne.date; }
+    reponse = json({ base, date, taux });
+    reponse.headers.set("Cache-Control", "public, max-age=21600");
+    await cache.put(cle, reponse.clone());
+  }
+  return reponse;
 }
 
 export default {

@@ -570,3 +570,25 @@ body.vis-ouverte { overflow: hidden; }
 .vis-bas { flex-direction: column; align-items: center; gap: 10px; }
 .vis-jour { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #ddd; }
 .vis-jour select { min-height: 40px; border-radius: 10px; border: 0; padding: 0 10px; font: inherit; font-size: 14px; background: #2a2a2a; color: #fff; }
+
+/* ==========================================================
+   CONVERTISSEUR DE DEVISES (bouton en haut à gauche)
+   ========================================================== */
+.conv-zone { position: absolute; top: 10px; left: 14px; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; }
+.conv-bouton { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border: 1px solid #e8dccb; border-radius: 980px; background: #fff; color: var(--texte-doux); font-size: 12px; font-weight: 600; }
+.conv-panneau { margin-top: 8px; width: min(340px, calc(100vw - 28px)); padding: 12px; background: #fff; border-radius: 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14); }
+.conv-panneau[hidden] { display: none; }
+.conv-ligne { display: flex; gap: 8px; margin-bottom: 10px; }
+.conv-ligne .saisie { min-width: 0; height: 40px; font-size: 15px; }
+.conv-ligne input.saisie { flex: 1 1 auto; }
+.conv-ligne select.saisie { width: 96px; flex: none; }
+.conv-titre { margin: 0 0 6px; font-size: 13px; color: var(--texte-doux); }
+.conv-puces { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.conv-puce { min-height: 32px; padding: 0 10px; border: 1px solid #e8dccb; border-radius: 980px; background: #fff; font-size: 13px; color: var(--texte); }
+.conv-puce.actif { background: var(--bg-accent-muted, #e6f1fb); font-weight: 600; }
+.conv-resultats { background: #faf6ef; border-radius: 10px; padding: 6px 12px; }
+.conv-resultats:empty { display: none; }
+.conv-resultat { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 0; font-size: 13px; color: var(--texte-doux); }
+.conv-resultat strong { font-size: 16px; color: var(--texte); }
+.conv-vide { margin: 0; font-size: 13px; color: var(--texte-doux); }
+.conv-note { margin: 8px 0 0; font-size: 12px; color: var(--texte-doux); line-height: 1.5; }
