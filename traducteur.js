@@ -18,6 +18,47 @@
   if (!bouton || !panneau) return;
 
   let minuterie = null;
+  const phrasesEl = document.getElementById("tradPhrases");
+
+  // Phrases utiles dans la langue d'arrivée, avec leur prononciation
+  function dessinerPhrases() {
+    if (!phrasesEl || typeof PHRASES_UTILES === "undefined") return;
+    phrasesEl.textContent = "";
+    const liste = PHRASES_UTILES[vers.value] || [];
+    if (!liste.length) return;
+    const titre = document.createElement("p");
+    titre.className = "conv-titre";
+    titre.textContent = "Phrases utiles (prononciation approximative)";
+    phrasesEl.appendChild(titre);
+    liste.forEach((p) => {
+      const ligne = document.createElement("div");
+      ligne.className = "conv-phrase";
+      const bloc = document.createElement("div");
+      const txt = document.createElement("strong");
+      txt.textContent = p.texte;
+      const pro = document.createElement("span");
+      pro.textContent = " · " + p.prono;
+      const sens = document.createElement("small");
+      sens.textContent = p.sens;
+      bloc.appendChild(txt);
+      bloc.appendChild(pro);
+      bloc.appendChild(document.createElement("br"));
+      bloc.appendChild(sens);
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "conv-inverser";
+      b.textContent = "Copier";
+      b.setAttribute("aria-label", "Copier : " + p.texte);
+      b.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(p.texte); note.textContent = "Phrase copiée."; }
+        catch (e) { note.textContent = "Copie impossible sur cet appareil."; }
+      });
+      ligne.appendChild(bloc);
+      ligne.appendChild(b);
+      phrasesEl.appendChild(ligne);
+    });
+  }
+  dessinerPhrases();
 
   function fermer(b, p) {
     p.hidden = true;
@@ -91,7 +132,7 @@
     minuterie = setTimeout(traduire, 700);
   });
   de.addEventListener("change", traduire);
-  vers.addEventListener("change", traduire);
+  vers.addEventListener("change", () => { dessinerPhrases(); traduire(); });
   inverser.addEventListener("click", () => {
     const a = de.value;
     de.value = vers.value;
