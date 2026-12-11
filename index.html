@@ -36,7 +36,10 @@
         <button type="button" class="bouton clair" data-modifier>Modifier le voyage</button>
       </div>
       <div class="conv-zone">
-        <button type="button" class="conv-bouton" id="convBouton" aria-expanded="false" aria-controls="convPanneau">Convertir</button>
+        <div class="conv-boutons">
+          <button type="button" class="conv-bouton" id="convBouton" aria-expanded="false" aria-controls="convPanneau">Convertir</button>
+          <button type="button" class="conv-bouton" id="tradBouton" aria-expanded="false" aria-controls="tradPanneau">Traduire</button>
+        </div>
         <section class="conv-panneau" id="convPanneau" hidden aria-label="Convertisseur de devises">
           <div class="conv-ligne">
             <input class="saisie" type="number" id="convMontant" value="100" min="0" step="any" aria-label="Montant à convertir">
@@ -50,6 +53,27 @@
           <div class="conv-puces" id="convPuces"></div>
           <div class="conv-resultats" id="convResultats" aria-live="polite"></div>
           <p class="conv-note" id="convNote">Taux indicatifs. Le change réel peut varier.</p>
+        </section>
+        <section class="conv-panneau" id="tradPanneau" hidden aria-label="Traducteur">
+          <div class="conv-ligne">
+            <select class="saisie" id="tradDe" aria-label="Langue d'origine">
+              <option value="km">Khmer</option>
+              <option value="fr">Français</option>
+              <option value="en">Anglais</option>
+            </select>
+            <button type="button" class="conv-inverser" id="tradInverser" aria-label="Inverser les langues">Inverser</button>
+            <select class="saisie" id="tradVers" aria-label="Langue d'arrivée">
+              <option value="fr">Français</option>
+              <option value="en">Anglais</option>
+              <option value="km">Khmer</option>
+            </select>
+          </div>
+          <textarea class="saisie conv-texte" id="tradTexte" rows="3" maxlength="500" placeholder="Colle ou tape un texte" aria-label="Texte à traduire"></textarea>
+          <div class="conv-resultats" id="tradResultat" aria-live="polite"></div>
+          <div class="conv-ligne">
+            <button type="button" class="conv-inverser" id="tradCopier">Copier</button>
+          </div>
+          <p class="conv-note" id="tradNote">Traduction gratuite et automatique : elle peut être imprécise, surtout pour les phrases courtes.</p>
         </section>
       </div>
       <div class="orga" id="orga" hidden>
@@ -242,5 +266,6 @@
   <script src="partage.js"></script>
   <script src="album.js"></script>
   <script src="convertisseur.js"></script>
+  <script src="traducteur.js"></script>
 </body>
 </html>

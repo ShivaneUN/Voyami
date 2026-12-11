@@ -105,6 +105,8 @@ async function api(requete, env, url) {
   if (url.pathname === "/api/etat") return json({ programme: true, base: !!db, motDePasse: !!env.MOT_DE_PASSE });
   // Taux de change (Frankfurter), gardés 6 heures pour ne pas appeler trop souvent
   if (url.pathname === "/api/taux" && requete.method === "GET") return tauxDeChange(requete, url);
+  // Traduction gratuite (MyMemory), avec cache pour économiser le quota
+  if (url.pathname === "/api/traduire" && requete.method === "GET") return traduire(requete, env, url);
   if (!db) return erreur("Base de données non reliée", 500);
   await preparer(db);
   const methode = requete.method;
@@ -331,6 +333,35 @@ async function tauxDeChange(requete, url) {
     for (const ligne of liste) { taux[ligne.quote] = ligne.rate; date = ligne.date; }
     reponse = json({ base, date, taux });
     reponse.headers.set("Cache-Control", "public, max-age=21600");
+    await cache.put(cle, reponse.clone());
+  }
+  return reponse;
+}
+
+// ---------- Traduction (MyMemory, gratuit) ----------
+const LANGUES_TRADUCTION = ["km", "fr", "en"];
+async function traduire(requete, env, url) {
+  const de = url.searchParams.get("de") || "";
+  const vers = url.searchParams.get("vers") || "";
+  const texte = (url.searchParams.get("texte") || "").trim();
+  if (!LANGUES_TRADUCTION.includes(de) || !LANGUES_TRADUCTION.includes(vers) || de === vers) return erreur("Langues non prises en charge", 400);
+  if (!texte) return erreur("Texte vide", 400);
+  if (new TextEncoder().encode(texte).length > 500) return erreur("Texte trop long (500 octets maximum)", 400);
+
+  const cle = new Request(url.origin + "/cache-traduction/" + de + "/" + vers + "/" + encodeURIComponent(texte));
+  const cache = caches.default;
+  let reponse = await cache.match(cle);
+  if (!reponse) {
+    const parametres = new URLSearchParams({ q: texte, langpair: de + "|" + vers });
+    // Adresse e-mail facultative, rangée en secret Cloudflare (jamais dans le code)
+    if (env.MYMEMORY_EMAIL) parametres.set("de", env.MYMEMORY_EMAIL);
+    const r = await fetch("https://api.mymemory.translated.net/get?" + parametres.toString());
+    if (!r.ok) return erreur("Traduction indisponible pour le moment", 502);
+    const donnees = await r.json();
+    const traduit = donnees && donnees.responseData && donnees.responseData.translatedText;
+    if (!traduit) return erreur("Pas de traduction trouvée", 502);
+    reponse = json({ texte: traduit });
+    reponse.headers.set("Cache-Control", "public, max-age=604800");
     await cache.put(cle, reponse.clone());
   }
   return reponse;
