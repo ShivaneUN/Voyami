@@ -55,7 +55,7 @@
       resultat.textContent = donnees.texte;
       note.textContent = "Traduction gratuite et automatique : elle peut être imprécise, surtout pour les phrases courtes.";
     } catch (e) {
-      note.textContent = "Traduction impossible pour le moment. Réessaie plus tard.";
+      note.textContent = e.message && e.message !== "erreur" ? e.message : "Traduction impossible pour le moment. Réessaie plus tard.";
     }
   }
 

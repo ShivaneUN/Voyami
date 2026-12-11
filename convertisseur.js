@@ -14,6 +14,7 @@
   const puces = document.getElementById("convPuces");
   const resultats = document.getElementById("convResultats");
   const note = document.getElementById("convNote");
+  const recherche = document.getElementById("convRecherche");
   if (!bouton || !panneau) return;
 
   let choix = lireChoix();
@@ -60,12 +61,24 @@
     resultats.textContent = "";
     if (!taux) return;
 
-    const devises = Object.keys(taux.taux).filter((d) => d !== base.value);
-    devises.sort((a, b) => {
+    const toutes = Object.keys(taux.taux).filter((d) => d !== base.value);
+    toutes.sort((a, b) => {
       const pa = PRIORITES.indexOf(a), pb = PRIORITES.indexOf(b);
       if (pa !== -1 || pb !== -1) return (pa === -1 ? 99 : pa) - (pb === -1 ? 99 : pb);
       return a.localeCompare(b);
     });
+
+    // Sans recherche : les devises courantes et celles déjà choisies.
+    // Avec recherche : seulement les codes qui correspondent.
+    const q = (recherche ? recherche.value : "").trim().toUpperCase();
+    let devises;
+    if (q) {
+      devises = toutes.filter((d) => d.indexOf(q) !== -1).slice(0, 15);
+    } else {
+      devises = toutes.filter((d) => PRIORITES.indexOf(d) !== -1 || choix.indexOf(d) !== -1);
+    }
+    // Les devises choisies restent visibles, même si la recherche ne les montre pas
+    choix.forEach((d) => { if (devises.indexOf(d) === -1 && taux.taux[d] !== undefined) devises.push(d); });
 
     devises.forEach((d) => {
       const actif = choix.indexOf(d) !== -1;
@@ -82,6 +95,12 @@
       });
       puces.appendChild(p);
     });
+    if (q && !devises.length) {
+      const vide = document.createElement("p");
+      vide.className = "conv-vide";
+      vide.textContent = "Aucune devise ne correspond.";
+      puces.appendChild(vide);
+    }
 
     const m = parseFloat(montant.value) || 0;
     const aAfficher = choix.filter((d) => taux.taux[d] !== undefined);
@@ -112,5 +131,6 @@
     if (!ouvert && !taux) chargerTaux();
   });
   montant.addEventListener("input", dessiner);
+  if (recherche) recherche.addEventListener("input", dessiner);
   base.addEventListener("change", chargerTaux);
 })();

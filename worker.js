@@ -352,14 +352,26 @@ async function traduire(requete, env, url) {
   const cache = caches.default;
   let reponse = await cache.match(cle);
   if (!reponse) {
-    const parametres = new URLSearchParams({ q: texte, langpair: de + "|" + vers });
-    // Adresse e-mail facultative, rangée en secret Cloudflare (jamais dans le code)
-    if (env.MYMEMORY_EMAIL) parametres.set("de", env.MYMEMORY_EMAIL);
-    const r = await fetch("https://api.mymemory.translated.net/get?" + parametres.toString());
-    if (!r.ok) return erreur("Traduction indisponible pour le moment", 502);
-    const donnees = await r.json();
-    const traduit = donnees && donnees.responseData && donnees.responseData.translatedText;
-    if (!traduit) return erreur("Pas de traduction trouvée", 502);
+    // Le khmer peut s'écrire "km" ou "km-KH" selon le service : on essaie les deux
+    const codes = (c) => (c === "km" ? ["km", "km-KH"] : [c]);
+    let traduit = "";
+    let detail = "";
+    for (const a of codes(de)) {
+      for (const b of codes(vers)) {
+        const parametres = new URLSearchParams({ q: texte, langpair: a + "|" + b });
+        // Adresse e-mail facultative, rangée en secret Cloudflare (jamais dans le code)
+        if (env.MYMEMORY_EMAIL) parametres.set("de", env.MYMEMORY_EMAIL);
+        const r = await fetch("https://api.mymemory.translated.net/get?" + parametres.toString());
+        if (!r.ok) { detail = "HTTP " + r.status; continue; }
+        const donnees = await r.json();
+        traduit = (donnees && donnees.responseData && donnees.responseData.translatedText) || "";
+        detail = (donnees && donnees.responseDetails) || detail;
+        if (traduit && donnees.responseStatus === 200) break;
+        traduit = "";
+      }
+      if (traduit) break;
+    }
+    if (!traduit) return erreur("Pas de traduction disponible. " + (detail ? "Service gratuit : " + detail : "Essaie une phrase plus courte ou une autre langue."), 502);
     reponse = json({ texte: traduit });
     reponse.headers.set("Cache-Control", "public, max-age=604800");
     await cache.put(cle, reponse.clone());
