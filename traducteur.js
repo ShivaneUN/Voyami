@@ -37,6 +37,10 @@
     convBouton.addEventListener("click", () => fermer(bouton, panneau));
   }
 
+  // Appel direct depuis le téléphone du visiteur : MyMemory accepte les appels du navigateur,
+  // et la limite gratuite est comptée par visiteur (pas par le serveur Cloudflare, bloqué en 403).
+  function codes(c) { return c === "km" ? ["km", "km-KH"] : [c]; }
+
   async function traduire() {
     const t = texte.value.trim();
     resultat.textContent = "";
@@ -45,17 +49,39 @@
       note.textContent = "Choisis deux langues différentes.";
       return;
     }
+    if (new TextEncoder().encode(t).length > 500) {
+      note.textContent = "Texte trop long (500 caractères maximum environ).";
+      return;
+    }
     note.textContent = "Traduction en cours…";
+    let trouve = "";
+    let raison = "";
     try {
-      const adresse = "/api/traduire?de=" + encodeURIComponent(de.value) +
-        "&vers=" + encodeURIComponent(vers.value) + "&texte=" + encodeURIComponent(t);
-      const r = await fetch(adresse);
-      const donnees = await r.json();
-      if (!r.ok) throw new Error(donnees.erreur || "erreur");
-      resultat.textContent = donnees.texte;
-      note.textContent = "Traduction gratuite et automatique : elle peut être imprécise, surtout pour les phrases courtes.";
+      for (const a of codes(de.value)) {
+        for (const b of codes(vers.value)) {
+          const adresse = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(t) +
+            "&langpair=" + encodeURIComponent(a + "|" + b);
+          const r = await fetch(adresse);
+          if (!r.ok) { raison = "HTTP " + r.status; continue; }
+          const d = await r.json();
+          const recu = (d && d.responseData && d.responseData.translatedText) || "";
+          raison = (d && d.responseDetails) || raison;
+          if (/QUOTA|MYMEMORY WARNING|USED ALL AVAILABLE/i.test(recu + " " + raison)) {
+            raison = "Limite gratuite atteinte pour aujourd'hui. Réessaie demain.";
+            break;
+          }
+          if (recu && (Number(d.responseStatus) === 200 || isNaN(Number(d.responseStatus)))) { trouve = recu; break; }
+        }
+        if (trouve || raison.indexOf("Limite") === 0) break;
+      }
+      if (trouve) {
+        resultat.textContent = trouve;
+        note.textContent = "Traduction gratuite et automatique : elle peut être imprécise, surtout pour les phrases courtes.";
+      } else {
+        note.textContent = "Pas de traduction disponible. " + (raison || "Essaie une phrase plus courte.");
+      }
     } catch (e) {
-      note.textContent = e.message && e.message !== "erreur" ? e.message : "Traduction impossible pour le moment. Réessaie plus tard.";
+      note.textContent = "Traduction impossible : le service ne répond pas depuis ton appareil. Vérifie ta connexion, puis réessaie.";
     }
   }
 
