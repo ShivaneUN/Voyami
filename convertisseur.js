@@ -6,7 +6,7 @@
 // ==========================================================
 (function () {
   const CLE_CHOIX = "voyamiConvChoix";
-  const PRIORITES = ["KHR", "USD", "EUR", "GBP", "THB", "VND", "JPY"];
+  const PRIORITES = ["EUR", "USD", "KHR", "THB", "VND", "MYR", "SGD", "IDR", "GBP", "CNY", "JPY", "KRW", "AUD", "CHF", "CAD"];
   const bouton = document.getElementById("convBouton");
   const panneau = document.getElementById("convPanneau");
   const montant = document.getElementById("convMontant");
