@@ -43,7 +43,7 @@
       if (!r.ok) throw new Error("taux");
       taux = await r.json();
       try { localStorage.setItem(cle, JSON.stringify(taux)); } catch (e) { /* ok */ }
-      note.textContent = "Taux indicatifs du " + taux.date + ". Le change réel peut varier.";
+      note.textContent = "Taux de référence officiels du " + taux.date + " (banques centrales, via Frankfurter). Le change réel peut varier.";
     } catch (e) {
       // Pas de réseau : on prend le dernier taux gardé sur l'appareil
       let garde = null;

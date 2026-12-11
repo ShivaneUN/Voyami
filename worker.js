@@ -364,9 +364,14 @@ async function traduire(requete, env, url) {
         const r = await fetch("https://api.mymemory.translated.net/get?" + parametres.toString());
         if (!r.ok) { detail = "HTTP " + r.status; continue; }
         const donnees = await r.json();
-        traduit = (donnees && donnees.responseData && donnees.responseData.translatedText) || "";
+        const statut = Number(donnees && donnees.responseStatus);
+        const texteRecu = (donnees && donnees.responseData && donnees.responseData.translatedText) || "";
         detail = (donnees && donnees.responseDetails) || detail;
-        if (traduit && donnees.responseStatus === 200) break;
+        // Quota gratuit épuisé : MyMemory renvoie un message d'avertissement à la place de la traduction
+        if (/QUOTA|MYMEMORY WARNING|USED ALL AVAILABLE/i.test(texteRecu + " " + detail) || statut === 429) {
+          return erreur("Limite gratuite atteinte pour aujourd'hui. Réessaie demain, ou ajoute l'adresse e-mail MYMEMORY_EMAIL dans les réglages Cloudflare.", 429);
+        }
+        if (texteRecu && (statut === 200 || isNaN(statut))) { traduit = texteRecu; break; }
         traduit = "";
       }
       if (traduit) break;
