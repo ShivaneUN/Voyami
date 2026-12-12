@@ -601,3 +601,5 @@ body.vis-ouverte { overflow: hidden; }
 .conv-phrases { margin-top: 10px; }
 .conv-phrase { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 0.5px solid #efe6d6; font-size: 14px; color: var(--texte); }
 .conv-phrase small { color: var(--texte-doux); font-size: 12px; }
+.conv-lien { display: inline-block; margin-top: 8px; font-size: 13px; color: var(--texte); text-decoration: underline; }
+.conv-lien[hidden] { display: none; }

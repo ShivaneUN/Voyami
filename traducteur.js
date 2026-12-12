@@ -18,6 +18,17 @@
   if (!bouton || !panneau) return;
 
   let minuterie = null;
+  const lienGoogle = document.getElementById("tradGoogle");
+
+  // Lien vers Google Traduction avec le texte et les langues déjà remplis
+  function majLienGoogle() {
+    if (!lienGoogle) return;
+    const t = texte.value.trim();
+    if (!t) { lienGoogle.hidden = true; return; }
+    lienGoogle.href = "https://translate.google.com/?sl=" + encodeURIComponent(de.value) +
+      "&tl=" + encodeURIComponent(vers.value) + "&text=" + encodeURIComponent(t) + "&op=translate";
+    lienGoogle.hidden = false;
+  }
   const phrasesEl = document.getElementById("tradPhrases");
 
   // Phrases utiles dans la langue d'arrivée, avec leur prononciation
@@ -128,15 +139,17 @@
 
   // On attend une courte pause avant de traduire, pour ne pas envoyer chaque lettre
   texte.addEventListener("input", () => {
+    majLienGoogle();
     clearTimeout(minuterie);
     minuterie = setTimeout(traduire, 700);
   });
-  de.addEventListener("change", traduire);
-  vers.addEventListener("change", () => { dessinerPhrases(); traduire(); });
+  de.addEventListener("change", () => { majLienGoogle(); traduire(); });
+  vers.addEventListener("change", () => { dessinerPhrases(); majLienGoogle(); traduire(); });
   inverser.addEventListener("click", () => {
     const a = de.value;
     de.value = vers.value;
     vers.value = a;
+    majLienGoogle();
     traduire();
   });
   copier.addEventListener("click", async () => {
