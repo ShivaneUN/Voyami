@@ -649,3 +649,7 @@ body.vis-ouverte { overflow: hidden; }
 .selec-bouton:disabled, .vis-pos-btn:disabled { opacity: 0.45; cursor: default; }
 .photo-coche { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; background: rgba(0, 0, 0, 0.3); color: #fff; font: 700 12px var(--police); display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .photo-coche.on { background: var(--orange); }
+
+/* Réactions sur la même ligne que « Répondre » */
+.com-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 6px; }
+.com-actions .com-reacs { margin-top: 0; }

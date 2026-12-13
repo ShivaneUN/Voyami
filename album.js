@@ -371,7 +371,7 @@
     const badge = c.orga ? " · organisateur" : "";
     const repondre = reponse ? "" : `<button type="button" class="com-repondre" data-repondre="${esc(c.id)}" data-nom="${esc(c.nom)}">Répondre</button>`;
     return `<li class="com${reponse ? " reponse" : ""}${c.orga ? " par-orga" : ""}">${suppr}
-        <div class="com-texte"><p><strong>${esc(c.nom)}</strong> <small>· ${ilYa(c.cree_le)}${badge}</small></p><p>${esc(c.texte)}</p>${reactionsHtml(c)}${repondre}</div>${vignette}
+        <div class="com-texte"><p><strong>${esc(c.nom)}</strong> <small>· ${ilYa(c.cree_le)}${badge}</small></p><p>${esc(c.texte)}</p><div class="com-actions">${repondre}${reactionsHtml(c)}</div></div>${vignette}
       </li>`;
   }
   function dessinerComs(coms) {
