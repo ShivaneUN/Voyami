@@ -684,3 +684,18 @@ body.vis-ouverte { overflow: hidden; }
 .pin-apercu div { display: flex; flex-direction: column; gap: 2px; }
 .pin-nom { background: #fff; border: 0; border-radius: 99px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); font: 600 11px var(--police); color: var(--texte); padding: 2px 8px; }
 .pin-nom::before { display: none; }
+
+/* Carte en plein écran (téléphone) */
+.carte-agrandir { position: absolute; right: 10px; top: 10px; z-index: 500; min-height: 36px; padding: 0 14px; border: 0; border-radius: 980px; background: #fff; color: var(--brun); font: 600 13px var(--police); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); }
+.carte-grande-barre { display: none; }
+.carte-etape { flex-shrink: 0; min-height: 40px; padding: 0 14px; border: 1px solid #e8dccb; border-radius: 980px; background: #fff; color: var(--brun); font: 600 13px var(--police); }
+.carte-etape.on { background: var(--brun); border-color: var(--brun); color: #fff; }
+.carte-fermer { min-height: 40px; padding: 0 14px; border: 0; border-radius: 980px; background: #fff; color: var(--brun); font: 700 13px var(--police); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); flex-shrink: 0; }
+.carte-etapes { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+@media (min-width: 900px) { .carte-agrandir { display: none; } }
+@media (max-width: 899px) {
+  body.carte-grande .carte-zone { position: fixed; inset: 0; z-index: 1500; height: auto; border-radius: 0; }
+  body.carte-grande .carte-agrandir { display: none; }
+  body.carte-grande .carte-grande-barre { display: flex; gap: 8px; align-items: center; position: absolute; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 500; padding: 8px; border-radius: 16px; background: rgba(255, 255, 255, 0.96); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+  body.carte-grande .carte-grande-barre .carte-fermer { position: static; }
+}

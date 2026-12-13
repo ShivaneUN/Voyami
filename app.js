@@ -546,6 +546,27 @@ function fermerFiche() {
   $("fiche").classList.remove("ouverte");
   $("voile").classList.remove("visible");
 }
+// ---------- Carte en plein écran (téléphone) ----------
+function ouvrirCarteGrande(on) {
+  document.body.classList.toggle("carte-grande", on);
+  if (on) {
+    $("carteEtapes").innerHTML = VOYAGE.etapes.map((e, i) =>
+      `<button type="button" class="carte-etape${i === choisie ? " on" : ""}" data-i="${i}">${esc(e.nom)}</button>`).join("");
+  }
+  if (carte) setTimeout(() => { carte.invalidateSize(); if (!on) cadrer(); }, 60);
+}
+$("carteAgrandir").addEventListener("click", () => ouvrirCarteGrande(true));
+$("carteFermer").addEventListener("click", () => ouvrirCarteGrande(false));
+$("carteEtapes").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-i]");
+  if (!b) return;
+  choisir(+b.dataset.i, false);
+  const e = VOYAGE.etapes[+b.dataset.i];
+  if (carte && e.lat != null) carte.flyTo([e.lat, e.lng], 11, { duration: 0.6 });
+  $("carteEtapes").querySelectorAll(".carte-etape").forEach((x) => x.classList.toggle("on", x === b));
+});
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && document.body.classList.contains("carte-grande")) ouvrirCarteGrande(false); });
+
 $("onglets").addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-onglet]");
   if (b) montrerOnglet(b.dataset.onglet);
