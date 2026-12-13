@@ -500,7 +500,9 @@ function montrerOnglet(nom) {
 function ouvrirFiche() {
   if (!estTelephone()) return;
   montrerOnglet("infos");
-  $("fiche").scrollIntoView({ block: "start", behavior: "smooth" });
+  $("fiche").classList.add("ouverte");
+  $("voile").classList.add("visible");
+  $("fermer").focus({ preventScroll: true });
 }
 function fermerFiche() {
   $("fiche").classList.remove("ouverte");

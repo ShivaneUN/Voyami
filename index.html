@@ -154,12 +154,6 @@
         </div>
       </div>
 
-      <nav class="onglets" id="onglets" aria-label="Détails de l'étape">
-        <button type="button" data-onglet="infos" aria-selected="true">Infos</button>
-        <button type="button" data-onglet="album" aria-selected="false">Album</button>
-        <button type="button" data-onglet="com" aria-selected="false">Commentaires</button>
-      </nav>
-
       <section class="fiche" id="fiche" data-onglet="infos" aria-labelledby="ficheNom" role="dialog">
         <div class="fiche-photo">
           <img id="fichePhoto" alt="">
@@ -168,6 +162,12 @@
             <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
           </button>
         </div>
+        <nav class="onglets" id="onglets" aria-label="Détails de l'étape">
+                <button type="button" data-onglet="infos" aria-selected="true">Infos</button>
+                <button type="button" data-onglet="album" aria-selected="false">Album</button>
+                <button type="button" data-onglet="com" aria-selected="false">Commentaires</button>
+              </nav>
+
         <div class="fiche-corps">
           <div class="panneau-infos" data-panneau="infos">
           <p class="fiche-etape" id="ficheEtape"></p>
