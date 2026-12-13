@@ -368,14 +368,25 @@ function dessinerBudget() {
 }
 
 // ---------- La carte ----------
-let carte = null, calque = null;
+let carte = null, calque = null, fondPlan = null, fondSatellite = null;
 const marqueurs = [];
 function creerCarte() {
   if (typeof L === "undefined" || carte) return; // la carte n'a pas pu charger
   carte = L.map("map", { zoomControl: !estTelephone() });
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  // Deux fonds de carte : le plan (OpenStreetMap) et le satellite (Esri)
+  fondPlan = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
   }).addTo(carte);
+  fondSatellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 18, attribution: "Imagerie &copy; Esri, Maxar, Earthstar Geographics"
+  });
+  $("fondBascule").addEventListener("click", () => {
+    const sat = carte.hasLayer(fondSatellite);
+    if (sat) { carte.removeLayer(fondSatellite); carte.addLayer(fondPlan); }
+    else { carte.removeLayer(fondPlan); carte.addLayer(fondSatellite); }
+    $("fondBascule").textContent = sat ? "Satellite" : "Plan";
+    $("fondBascule").setAttribute("aria-pressed", String(!sat));
+  });
   calque = L.layerGroup().addTo(carte);
   // Pendant un placement de photo : le prochain toucher sur la carte donne la position
   carte.on("click", (e) => {

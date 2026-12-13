@@ -699,3 +699,6 @@ body.vis-ouverte { overflow: hidden; }
   body.carte-grande .carte-grande-barre { display: flex; gap: 8px; align-items: center; position: absolute; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 500; padding: 8px; border-radius: 16px; background: rgba(255, 255, 255, 0.96); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
   body.carte-grande .carte-grande-barre .carte-fermer { position: static; }
 }
+
+.carte-fond { position: absolute; left: 10px; top: 10px; z-index: 500; min-height: 36px; padding: 0 14px; border: 0; border-radius: 980px; background: #fff; color: var(--brun); font: 600 13px var(--police); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); }
+body.carte-grande .carte-fond { top: auto; bottom: calc(70px + env(safe-area-inset-bottom)); }
