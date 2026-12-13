@@ -154,7 +154,13 @@
         </div>
       </div>
 
-      <section class="fiche" id="fiche" aria-labelledby="ficheNom" role="dialog">
+      <nav class="onglets" id="onglets" aria-label="Détails de l'étape">
+        <button type="button" data-onglet="infos" aria-selected="true">Infos</button>
+        <button type="button" data-onglet="album" aria-selected="false">Album</button>
+        <button type="button" data-onglet="com" aria-selected="false">Commentaires</button>
+      </nav>
+
+      <section class="fiche" id="fiche" data-onglet="infos" aria-labelledby="ficheNom" role="dialog">
         <div class="fiche-photo">
           <img id="fichePhoto" alt="">
           <span class="poignee"></span>
@@ -163,6 +169,7 @@
           </button>
         </div>
         <div class="fiche-corps">
+          <div class="panneau-infos" data-panneau="infos">
           <p class="fiche-etape" id="ficheEtape"></p>
           <h2 id="ficheNom"></h2>
           <p class="fiche-dates" id="ficheDates"></p>
@@ -176,9 +183,10 @@
 
           <h3 id="ficheTransportTitre" hidden>Transport</h3>
           <div class="transports" id="ficheTransport" hidden></div>
+          </div>
 
           <!-- Album photo et commentaires (rempli par album.js) -->
-          <section class="album" id="album" hidden aria-label="Album et commentaires">
+          <section class="album" id="album" data-panneau="album" hidden aria-label="Album photo">
             <div class="album-haut">
               <h3 id="albumTitre">Album</h3>
               <span class="album-aide" id="albumAide">Touche une photo pour la voir en grand</span>
@@ -191,6 +199,9 @@
               <span id="albumEtat" aria-live="polite"></span>
             </div>
 
+          </section>
+
+          <section class="album" id="panneauCom" data-panneau="com" hidden aria-label="Commentaires">
             <h3 id="comTitre">Commentaires</h3>
             <ul class="coms" id="coms"></ul>
 

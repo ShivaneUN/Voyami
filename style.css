@@ -653,3 +653,35 @@ body.vis-ouverte { overflow: hidden; }
 /* Réactions sur la même ligne que « Répondre » */
 .com-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 6px; }
 .com-actions .com-reacs { margin-top: 0; }
+
+/* ==========================================================
+   CARTE TOUJOURS VISIBLE + 3 ONGLETS (Infos / Album / Commentaires)
+   ========================================================== */
+.onglets { display: none; }
+.photo-pin { position: absolute; left: 6px; bottom: 6px; font-size: 13px; line-height: 1; padding: 3px 4px; border-radius: 8px; background: rgba(255, 255, 255, 0.9); pointer-events: none; }
+
+@media (max-width: 899px) {
+  .carte-zone { position: sticky; top: 0; z-index: 30; height: 40vh; min-height: 220px; border-radius: 0 0 var(--rayon) var(--rayon); }
+  .onglets { order: 2; display: flex; position: sticky; top: calc(40vh); z-index: 29; gap: 6px; padding: 8px 0; background: var(--fond); }
+  .onglets button { flex: 1; min-height: 44px; border: 1px solid #e8dccb; border-radius: 980px; background: #fff; color: var(--brun); font-size: 14px; font-weight: 600; }
+  .onglets button[aria-selected="true"] { background: var(--brun); border-color: var(--brun); color: #fff; }
+  .fiche { order: 3; position: static; top: auto; bottom: auto; transform: none; visibility: visible; transition: none; box-shadow: none; border-radius: var(--rayon); }
+  .fiche .fermer, .fiche .poignee { display: none; }
+  .fiche[data-onglet="infos"] [data-panneau="album"],
+  .fiche[data-onglet="infos"] [data-panneau="com"],
+  .fiche[data-onglet="album"] .panneau-infos,
+  .fiche[data-onglet="album"] [data-panneau="com"],
+  .fiche[data-onglet="com"] .panneau-infos,
+  .fiche[data-onglet="com"] [data-panneau="album"] { display: none !important; }
+  .fiche [data-panneau="album"], .fiche [data-panneau="com"] { display: block; }
+  .fiche-corps { overflow: visible; }
+  .fiche-nav { padding-bottom: 18px; }
+  .voile { display: none !important; }
+  .liste { order: 4; }
+  .budget { order: 5; }
+}
+
+@media (min-width: 900px) {
+  .fiche .panneau-infos, .fiche [data-panneau="album"], .fiche [data-panneau="com"] { display: block; }
+  .fiche [data-panneau="album"][hidden], .fiche [data-panneau="com"][hidden] { display: none !important; }
+}

@@ -137,7 +137,7 @@
           </button>` : "";
     return `<div class="photo${on ? " epinglee" : ""}${p.privee ? " privee" : ""}">
           <button type="button" class="photo-btn" data-voir="${esc(p.id)}" aria-label="Voir la photo en grand${on ? " (épinglée à ton commentaire)" : ""}">
-            <img src="${esc(Nuage.urlPhoto(p.id))}" alt="" loading="lazy">${plus ? `<span class="photo-plus">+${plus}</span>` : ""}${coche}
+            <img src="${esc(Nuage.urlPhoto(p.id))}" alt="" loading="lazy">${plus ? `<span class="photo-plus">+${plus}</span>` : ""}${p.lat != null ? '<span class="photo-pin" title="Placée sur la carte" aria-label="Placée sur la carte">📍</span>' : ""}${coche}
           </button>${outils}
         </div>`;
   }
@@ -447,6 +447,7 @@
     reponseA = null; dessinerReponseA();
     calculerJours(etape);
     $("album").hidden = false;
+    $("panneauCom").hidden = false;
     $("albumGrille").innerHTML = "";
     $("coms").innerHTML = "";
     $("albumEtat").textContent = "";

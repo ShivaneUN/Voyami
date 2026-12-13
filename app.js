@@ -492,16 +492,24 @@ function choisir(i, ouvrir) {
   if (carte && !estTelephone() && e.lat != null) carte.panTo([e.lat, e.lng], { animate: true });
   if (ouvrir) ouvrirFiche();
 }
+// Sur téléphone, la carte reste en haut ; la fiche s'affiche dessous, en 3 onglets
+function montrerOnglet(nom) {
+  $("fiche").dataset.onglet = nom;
+  document.querySelectorAll("#onglets [data-onglet]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.onglet === nom)));
+}
 function ouvrirFiche() {
   if (!estTelephone()) return;
-  $("fiche").classList.add("ouverte");
-  $("voile").classList.add("visible");
-  $("fermer").focus({ preventScroll: true });
+  montrerOnglet("infos");
+  $("fiche").scrollIntoView({ block: "start", behavior: "smooth" });
 }
 function fermerFiche() {
   $("fiche").classList.remove("ouverte");
   $("voile").classList.remove("visible");
 }
+$("onglets").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-onglet]");
+  if (b) montrerOnglet(b.dataset.onglet);
+});
 
 // Redessine tout le mode lecture (appelé aussi après une modification)
 function dessinerTout() {
