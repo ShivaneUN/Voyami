@@ -507,6 +507,8 @@ function dessinerCarte() {
     marqueurs.push(m);
   });
   if (points.length > 1) L.polyline(points, { color: "#7a2e0e", weight: 2.5, opacity: 0.55, dashArray: "6 8" }).addTo(calque);
+  // Les photos peuvent être arrivées avant la carte : on les dessine maintenant
+  dessinerPhotosCarte();
 }
 function cadrer() {
   if (!carte) return;
