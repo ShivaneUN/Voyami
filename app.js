@@ -377,7 +377,79 @@ function creerCarte() {
     maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
   }).addTo(carte);
   calque = L.layerGroup().addTo(carte);
+  // Pendant un placement de photo : le prochain toucher sur la carte donne la position
+  carte.on("click", (e) => {
+    if (window.placementPhoto && window.placementPhoto.actif()) {
+      window.placementPhoto.valider(e.latlng.lat, e.latlng.lng);
+      carteEnPlacement(false);
+    }
+  });
 }
+
+// ---------- Les photos sur la carte ----------
+let photosCarte = [], calquePhotos = null;
+const marqueursPhotos = {};
+function dessinerPhotosCarte() {
+  if (!carte) return;
+  if (!calquePhotos) calquePhotos = L.layerGroup().addTo(carte);
+  calquePhotos.clearLayers();
+  Object.keys(marqueursPhotos).forEach((k) => delete marqueursPhotos[k]);
+  photosCarte.forEach((p) => {
+    const e = VOYAGE.etapes[p.etapeIndex];
+    if (!e) return;
+    const lat = p.lat != null ? p.lat : e.lat, lng = p.lng != null ? p.lng : e.lng;
+    if (lat == null || lng == null) return;
+    const icone = L.divIcon({
+      className: "",
+      html: `<div class="pin-photo${p.approx ? " approx" : ""}" title="${esc(e.nom)}">▣</div>`,
+      iconSize: [26, 26], iconAnchor: [13, 13]
+    });
+    const m = L.marker([lat, lng], { icon: icone, keyboard: true, title: e.nom + (p.approx ? " (position de l'étape)" : "") }).addTo(calquePhotos);
+    m.on("click", () => ouvrirPhotoCarte(p));
+    marqueursPhotos[p.id] = m;
+  });
+}
+function ouvrirPhotoCarte(p) {
+  const e = VOYAGE.etapes[p.etapeIndex];
+  const m = marqueursPhotos[p.id];
+  if (!e || !m) return;
+  const jour = p.jour ? p.jour.slice(8) + "/" + p.jour.slice(5, 7) : "sans jour";
+  const html = `<div class="pin-fiche"><strong>${esc(e.nom)}</strong><span>${esc(jour)}${p.approx ? " · position de l'étape" : ""}</span><button type="button" class="pin-fiche-bouton" data-voir-photo="${esc(p.id)}" data-etape="${p.etapeIndex}">Voir dans l'album</button></div>`;
+  m.bindPopup(html).openPopup();
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-voir-photo]");
+  if (!b) return;
+  const i = +b.dataset.etape;
+  if (carte) carte.closePopup();
+  choisir(i, true);
+  if (window.voirPhotoDansAlbum) window.voirPhotoDansAlbum(i, b.dataset.voirPhoto);
+});
+// Recharge les points photo (appelé par l'album après un envoi ou une modification)
+window.rafraichirPhotosCarte = async function () {
+  photosCarte = window.photosDesEtapes ? await window.photosDesEtapes() : [];
+  dessinerPhotosCarte();
+};
+// « Voir sur la carte » depuis l'album
+window.montrerPhotoSurCarte = function (id, etape) {
+  fermerFiche();
+  if (!carte) return;
+  const m = marqueursPhotos[id];
+  const p = photosCarte.find((x) => x.id === id);
+  if (m && p) {
+    carte.flyTo(m.getLatLng(), Math.max(carte.getZoom(), 13), { duration: 0.6 });
+    setTimeout(() => ouvrirPhotoCarte(p), 650);
+  } else if (etape && etape.lat != null) carte.flyTo([etape.lat, etape.lng], 12);
+};
+// Mode placement : l'organisateur touche la carte pour placer une photo
+function carteEnPlacement(actif, p) {
+  $("placementBandeau").hidden = !actif;
+  $("map").classList.toggle("en-placement", !!actif);
+  if (actif) fermerFiche();
+  else if (window.placementPhoto) window.placementPhoto.annuler();
+}
+window.carteEnPlacement = carteEnPlacement;
+$("placementAnnuler").addEventListener("click", () => carteEnPlacement(false));
 function icone(i) {
   const e = VOYAGE.etapes[i];
   return L.divIcon({

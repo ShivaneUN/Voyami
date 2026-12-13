@@ -603,3 +603,49 @@ body.vis-ouverte { overflow: hidden; }
 .conv-phrase small { color: var(--texte-doux); font-size: 12px; }
 .conv-lien { display: inline-block; margin-top: 8px; font-size: 13px; color: var(--texte); text-decoration: underline; }
 .conv-lien[hidden] { display: none; }
+
+/* ---------- Album : 3 photos par jour, « +N » ---------- */
+.photo { position: relative; }
+.photo-plus { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(122, 46, 14, 0.55); color: #fff; font: 700 18px var(--police); border-radius: inherit; pointer-events: none; }
+
+/* ---------- Commentaires : réactions emoji ---------- */
+.com-reacs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.com-reac { height: 28px; padding: 0 9px; border-radius: 980px; border: 1px solid var(--trait); background: var(--fond); font: 500 13px var(--police); color: var(--texte); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.com-reac b { font-size: 11px; color: var(--brun); }
+.com-reac.on { border: 1.5px solid var(--orange); background: var(--beige); }
+.com-plus { width: 28px; padding: 0; justify-content: center; border-style: dashed; border-color: #c9b08c; color: var(--brun); }
+.com-picker { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; padding: 6px; background: var(--fond); border-radius: 12px; }
+.com-reac-choix { width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; font-size: 20px; cursor: pointer; }
+.com-reac-choix:hover, .com-reac-choix:focus-visible { background: var(--beige); }
+
+/* ---------- Visionneuse : carte et position ---------- */
+.vis-carte { height: 44px; padding: 0 18px; border-radius: 980px; border: 0; background: rgba(255, 255, 255, 0.16); color: #fff; font: 600 14px var(--police); cursor: pointer; }
+.vis-pos-orga { max-height: 40vh; overflow: auto; margin: 8px 12px 12px; padding: 12px; border-radius: 14px; background: #fff; color: var(--texte); font-size: 13px; }
+.vis-pos-etat { margin: 0 0 8px; font-weight: 600; color: var(--brun); }
+.vis-pos-ligne { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.vis-pos-ligne input { flex: 1; min-width: 0; height: 38px; border: 1px solid var(--trait); border-radius: 980px; padding: 0 12px; background: var(--fond); font: 14px var(--police); }
+.vis-pos-btn { height: 38px; padding: 0 14px; border-radius: 980px; border: 0; background: var(--orange); color: #fff; font: 600 13px var(--police); cursor: pointer; }
+.vis-pos-lien { border: 0; background: none; color: var(--orange); font: 600 13px var(--police); cursor: pointer; padding: 0; }
+.vis-pos-res { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.vis-lieu { text-align: left; padding: 8px 10px; border-radius: 12px; border: 0; background: var(--beige); cursor: pointer; font: 13px var(--police); color: var(--texte); }
+.vis-lieu small { display: block; color: var(--texte-doux); font-size: 11px; }
+.vis-pos-aide { margin: 8px 0 0; font-size: 12px; color: var(--texte-doux); }
+
+/* ---------- Carte : photos, placement ---------- */
+.pin-photo { width: 26px; height: 26px; border-radius: 50%; background: var(--orange); border: 2px solid #fff; color: #fff; font: 700 12px var(--police); display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.3); }
+.pin-photo.approx { opacity: 0.6; border-style: dashed; }
+.pin-fiche { display: flex; flex-direction: column; gap: 4px; min-width: 150px; font: 13px var(--police); color: var(--texte); }
+.pin-fiche span { font-size: 12px; color: var(--texte-doux); }
+.pin-fiche-bouton { margin-top: 4px; height: 34px; border: 0; border-radius: 980px; background: var(--orange); color: #fff; font: 600 13px var(--police); cursor: pointer; }
+.placement-bandeau { position: absolute; left: 10px; right: 10px; top: 56px; z-index: 600; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #fff; color: var(--brun); font: 600 13px var(--police); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2); }
+#map.en-placement { cursor: crosshair; }
+
+/* ---------- Sélection multiple des photos (organisateur) ---------- */
+.selec-barre { margin-bottom: 12px; padding: 10px; border-radius: 14px; background: var(--beige); font-size: 13px; }
+.selec-barre p { margin: 0 0 6px; color: var(--brun); }
+.selec-barre.on { background: #fff; border: 1px solid var(--trait); }
+.selec-actions { display: flex; gap: 6px; margin-bottom: 4px; flex-wrap: wrap; }
+.selec-bouton { height: 32px; padding: 0 12px; border-radius: 980px; border: 0; background: var(--orange); color: #fff; font: 600 12px var(--police); cursor: pointer; }
+.selec-bouton:disabled, .vis-pos-btn:disabled { opacity: 0.45; cursor: default; }
+.photo-coche { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; background: rgba(0, 0, 0, 0.3); color: #fff; font: 700 12px var(--police); display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.photo-coche.on { background: var(--orange); }

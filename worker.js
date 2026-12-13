@@ -12,6 +12,7 @@
 // ==========================================================
 
 const MAX_PHOTOS_CHOIX = [30, 50, 100];  // photos max par étape (réglable par voyage)
+const EMOJIS_REACTION = ["❤️", "😍", "😂", "😮", "😢", "👏", "🔥", "🌅"];
 const MAX_PHOTO_OCTETS = 1200000;      // 1,2 Mo après réduction dans le navigateur
 const DUREE_SESSION = 30 * 24 * 3600;  // 30 jours
 const VISIBILITES = ["prive", "lien", "public"];
@@ -33,7 +34,10 @@ async function preparer(db) {
       id TEXT PRIMARY KEY, etape TEXT NOT NULL, nom TEXT NOT NULL, texte TEXT NOT NULL,
       photo_id TEXT, jeton TEXT NOT NULL, cree_le TEXT NOT NULL)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS commentaires_etape ON commentaires(etape)`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS tentatives (ip TEXT NOT NULL, quand INTEGER NOT NULL)`)
+    db.prepare(`CREATE TABLE IF NOT EXISTS tentatives (ip TEXT NOT NULL, quand INTEGER NOT NULL)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS reactions (
+      commentaire_id TEXT NOT NULL, emoji TEXT NOT NULL, jeton TEXT NOT NULL,
+      PRIMARY KEY (commentaire_id, emoji, jeton))`)
   ]);
   // Colonnes ajoutées après coup (bases créées avant) : on ignore l'erreur si elles existent déjà
   for (const sql of [
@@ -41,7 +45,9 @@ async function preparer(db) {
     "ALTER TABLE voyages ADD COLUMN max_photos INTEGER NOT NULL DEFAULT 30",
     "ALTER TABLE photos ADD COLUMN jour TEXT",
     "ALTER TABLE commentaires ADD COLUMN parent_id TEXT",
-    "ALTER TABLE commentaires ADD COLUMN orga INTEGER NOT NULL DEFAULT 0"
+    "ALTER TABLE commentaires ADD COLUMN orga INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE photos ADD COLUMN lat REAL",
+    "ALTER TABLE photos ADD COLUMN lng REAL"
   ]) { try { await db.prepare(sql).run(); } catch (e) { /* déjà là */ } }
   tablesPretes = true;
 }
@@ -54,6 +60,12 @@ const maintenant = () => new Date().toISOString();
 const texte = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
 const estId = (v) => /^[a-zA-Z0-9-]{8,64}$/.test(String(v || ""));
 const estSlug = (v) => /^[a-z0-9-]{1,60}$/.test(String(v || ""));
+// Position GPS valide (lat, lng) ou null
+const lirePosition = (a, b) => {
+  if (a == null || b == null || a === "" || b === "") return null;
+  const la = Number(a), ln = Number(b);
+  return Number.isFinite(la) && Number.isFinite(ln) && Math.abs(la) <= 90 && Math.abs(ln) <= 180 ? { lat: la, lng: ln } : null;
+};
 const estJour = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
 const estEtape = (v) => /^[a-z0-9-]{1,60}\/[a-z0-9-]{1,80}$/.test(String(v || ""));
 const encodeur = new TextEncoder();
@@ -203,6 +215,7 @@ async function api(requete, env, url) {
         await db.batch([
           db.prepare("DELETE FROM voyages WHERE slug = ?").bind(slug),
           db.prepare("DELETE FROM photos WHERE etape LIKE ?").bind(slug + "/%"),
+          db.prepare("DELETE FROM reactions WHERE commentaire_id IN (SELECT id FROM commentaires WHERE etape LIKE ?)").bind(slug + "/%"),
           db.prepare("DELETE FROM commentaires WHERE etape LIKE ?").bind(slug + "/%")
         ]);
         return json({ ok: true });
@@ -219,9 +232,9 @@ async function api(requete, env, url) {
       if (!(await voyageVisible(db, etape.split("/")[0], orga))) return erreur("Voyage introuvable", 404);
       if (methode === "GET") {
         const r = orga
-          ? await db.prepare("SELECT id, privee, jour, cree_le FROM photos WHERE etape = ? ORDER BY cree_le").bind(etape).all()
-          : await db.prepare("SELECT id, privee, jour, cree_le FROM photos WHERE etape = ? AND privee = 0 ORDER BY cree_le").bind(etape).all();
-        return json(r.results.map((p) => ({ id: p.id, privee: !!p.privee, jour: p.jour || null, cree_le: p.cree_le })));
+          ? await db.prepare("SELECT id, privee, jour, lat, lng, cree_le FROM photos WHERE etape = ? ORDER BY cree_le").bind(etape).all()
+          : await db.prepare("SELECT id, privee, jour, lat, lng, cree_le FROM photos WHERE etape = ? AND privee = 0 ORDER BY cree_le").bind(etape).all();
+        return json(r.results.map((p) => ({ id: p.id, privee: !!p.privee, jour: p.jour || null, lat: p.lat, lng: p.lng, cree_le: p.cree_le })));
       }
       if (methode === "POST") {
         if (!orga) return erreur("Réservé à l'organisateur", 401);
@@ -236,7 +249,9 @@ async function api(requete, env, url) {
         if (!(octets[0] === 0xff && octets[1] === 0xd8)) return erreur("Seules les photos JPEG sont acceptées", 415);
         let s = ""; for (let i = 0; i < octets.length; i += 32768) s += String.fromCharCode.apply(null, octets.subarray(i, i + 32768));
         const nouvelId = crypto.randomUUID();
-        await db.prepare("INSERT INTO photos (id, etape, image, privee, jour, cree_le) VALUES (?, ?, ?, 0, ?, ?)").bind(nouvelId, etape, btoa(s), jour || null, maintenant()).run();
+        const pos = lirePosition(url.searchParams.get("lat"), url.searchParams.get("lng"));
+        await db.prepare("INSERT INTO photos (id, etape, image, privee, jour, lat, lng, cree_le) VALUES (?, ?, ?, 0, ?, ?, ?, ?)")
+          .bind(nouvelId, etape, btoa(s), jour || null, pos ? pos.lat : null, pos ? pos.lng : null, maintenant()).run();
         return json({ id: nouvelId }, 201);
       }
     } else {
@@ -255,6 +270,14 @@ async function api(requete, env, url) {
         if (c.jour !== undefined) {
           if (c.jour !== null && !estJour(c.jour)) return erreur("Jour invalide");
           await db.prepare("UPDATE photos SET jour = ? WHERE id = ?").bind(c.jour, id).run();
+        }
+        if (c.position !== undefined) {
+          if (c.position === null) await db.prepare("UPDATE photos SET lat = NULL, lng = NULL WHERE id = ?").bind(id).run();
+          else {
+            const pos = lirePosition(c.position.lat, c.position.lng);
+            if (!pos) return erreur("Position invalide");
+            await db.prepare("UPDATE photos SET lat = ?, lng = ? WHERE id = ?").bind(pos.lat, pos.lng, id).run();
+          }
         }
         return json({ ok: true });
       }
@@ -277,7 +300,17 @@ async function api(requete, env, url) {
         if (!estEtape(etape)) return erreur("Étape invalide");
         if (!(await voyageVisible(db, etape.split("/")[0], orga))) return erreur("Voyage introuvable", 404);
         const r = await db.prepare("SELECT id, nom, texte, photo_id, parent_id, orga, cree_le FROM commentaires WHERE etape = ? ORDER BY cree_le").bind(etape).all();
-        return json(r.results.map((c) => ({ ...c, orga: !!c.orga })));
+        const reac = await db.prepare("SELECT commentaire_id, emoji, jeton FROM reactions WHERE commentaire_id IN (SELECT id FROM commentaires WHERE etape = ?)").bind(etape).all();
+        const mien = requete.headers.get("x-jeton") || "";
+        return json(r.results.map((c) => {
+          const reactions = {}, mes = [];
+          reac.results.forEach((x) => {
+            if (x.commentaire_id !== c.id) return;
+            reactions[x.emoji] = (reactions[x.emoji] || 0) + 1;
+            if (x.jeton === mien) mes.push(x.emoji);
+          });
+          return { ...c, orga: !!c.orga, reactions, mes };
+        }));
       }
       if (methode === "POST") {
         const c = await requete.json().catch(() => ({}));
@@ -308,10 +341,27 @@ async function api(requete, env, url) {
         ? await db.prepare("DELETE FROM commentaires WHERE id = ?").bind(id).run()
         : await db.prepare("DELETE FROM commentaires WHERE id = ? AND jeton = ?").bind(id, jeton).run();
       if (!r.meta.changes) return erreur("Tu ne peux pas supprimer ce commentaire", 403);
-      // Ses réponses partent avec lui
+      // Ses réponses et leurs réactions partent avec lui
+      await db.prepare("DELETE FROM reactions WHERE commentaire_id IN (SELECT id FROM commentaires WHERE parent_id = ?)").bind(id).run();
+      await db.prepare("DELETE FROM reactions WHERE commentaire_id = ?").bind(id).run();
       await db.prepare("DELETE FROM commentaires WHERE parent_id = ?").bind(id).run();
       return json({ ok: true });
     }
+  }
+
+  // --- Les réactions emoji (un visiteur peut mettre plusieurs emoji, une fois chacun) ---
+  if (morceaux[0] === "reactions" && methode === "POST") {
+    const c = await requete.json().catch(() => ({}));
+    if (!estId(c.commentaire)) return erreur("Commentaire introuvable", 404);
+    if (!EMOJIS_REACTION.includes(c.emoji)) return erreur("Réaction inconnue");
+    if (!/^[a-f0-9]{20,100}$/.test(String(c.jeton || ""))) return erreur("Visiteur invalide");
+    const com = await db.prepare("SELECT etape FROM commentaires WHERE id = ?").bind(c.commentaire).first();
+    if (!com) return erreur("Commentaire introuvable", 404);
+    if (!(await voyageVisible(db, com.etape.split("/")[0], orga))) return erreur("Voyage introuvable", 404);
+    const deja = await db.prepare("SELECT 1 AS x FROM reactions WHERE commentaire_id = ? AND emoji = ? AND jeton = ?").bind(c.commentaire, c.emoji, c.jeton).first();
+    if (deja) await db.prepare("DELETE FROM reactions WHERE commentaire_id = ? AND emoji = ? AND jeton = ?").bind(c.commentaire, c.emoji, c.jeton).run();
+    else await db.prepare("INSERT INTO reactions (commentaire_id, emoji, jeton) VALUES (?, ?, ?)").bind(c.commentaire, c.emoji, c.jeton).run();
+    return json({ ok: true, active: !deja });
   }
 
   return erreur("Adresse inconnue", 404);

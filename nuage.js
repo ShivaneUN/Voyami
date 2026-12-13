@@ -68,21 +68,42 @@
     // ---------- Photos ----------
     listerPhotos: (etape) => appel("photos?etape=" + encodeURIComponent(etape)),
     urlPhoto: (id) => "/api/photos/" + encodeURIComponent(id),
-    async envoyerPhoto(etape, blob, jour) {
-      const r = await fetch("/api/photos?etape=" + encodeURIComponent(etape) + (jour ? "&jour=" + encodeURIComponent(jour) : ""), { method: "POST", credentials: "same-origin", headers: { "content-type": "image/jpeg" }, body: blob });
+    async envoyerPhoto(etape, blob, jour, pos) {
+      let adresse = "/api/photos?etape=" + encodeURIComponent(etape);
+      if (jour) adresse += "&jour=" + encodeURIComponent(jour);
+      if (pos) adresse += "&lat=" + encodeURIComponent(pos.lat) + "&lng=" + encodeURIComponent(pos.lng);
+      const r = await fetch(adresse, { method: "POST", credentials: "same-origin", headers: { "content-type": "image/jpeg" }, body: blob });
       const data = await r.json().catch(() => null);
       if (!r.ok) throw new Error((data && data.erreur) || "Erreur");
       return data;
     },
     rendrePrivee: (id, privee) => appel("photos/" + encodeURIComponent(id), { method: "PATCH", corps: { privee } }),
     changerJour: (id, jour) => appel("photos/" + encodeURIComponent(id), { method: "PATCH", corps: { jour } }),
+    // pos = { lat, lng } ou null pour retirer la position
+    changerPosition: (id, pos) => appel("photos/" + encodeURIComponent(id), { method: "PATCH", corps: { position: pos } }),
     supprimerPhoto: (id) => appel("photos/" + encodeURIComponent(id), { method: "DELETE" }),
 
     // ---------- Commentaires ----------
-    listerCommentaires: (etape) => appel("commentaires?etape=" + encodeURIComponent(etape)),
+    listerCommentaires: (etape) => appel("commentaires?etape=" + encodeURIComponent(etape), { headers: { "x-jeton": jetonVisiteur() } }),
+    // Bascule une réaction emoji (ajoute si absente, retire si présente)
+    basculerReaction: (commentaire, emoji) => appel("reactions", { corps: { commentaire, emoji, jeton: jetonVisiteur() } }),
     ecrireCommentaire: (c) => appel("commentaires", { corps: c }),
     supprimerCommentaire: (id, jeton) => appel("commentaires/" + encodeURIComponent(id), { method: "DELETE", headers: jeton ? { "x-jeton": jeton } : {} })
   };
+
+  // Jeton anonyme de cet appareil : sert à savoir quelles réactions sont « à moi »
+  function jetonVisiteur() {
+    try {
+      let j = localStorage.getItem("voyamiVisiteur");
+      if (!/^[a-f0-9]{32}$/.test(j || "")) {
+        const o = new Uint8Array(16); crypto.getRandomValues(o);
+        j = Array.from(o, (b) => b.toString(16).padStart(2, "0")).join("");
+        localStorage.setItem("voyamiVisiteur", j);
+      }
+      return j;
+    } catch (e) { return "0".repeat(32); }
+  }
+  Nuage.jetonVisiteur = jetonVisiteur;
 
   // Transforme un nom en morceau d'adresse : « Phnom Penh ! » → « phnom-penh »
   Nuage.cle = function (nom, max) {

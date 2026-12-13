@@ -68,12 +68,16 @@
   // Photos rangées : par jour (dans l'ordre), puis celles sans jour
   const triPhotos = (liste) => liste.slice().sort((a, b) => (a.jour || "9999").localeCompare(b.jour || "9999") || String(a.cree_le).localeCompare(String(b.cree_le)));
 
-  // Lit la date de prise de vue dans la photo (données EXIF d'un JPEG)
-  async function dateDeLaPhoto(fichier) {
+  // Emojis de réaction (même liste que le serveur)
+  const REACTIONS = ["❤️", "😍", "😂", "😮", "😢", "👏", "🔥", "🌅"];
+
+  // Lit la date de prise de vue et la position GPS dans la photo (données EXIF d'un JPEG)
+  async function lireExif(fichier) {
+    const vide = { date: null, pos: null };
     try {
       const buf = await fichier.slice(0, 262144).arrayBuffer();
       const v = new DataView(buf);
-      if (v.getUint16(0) !== 0xffd8) return null;
+      if (v.getUint16(0) !== 0xffd8) return vide;
       let pos = 2;
       while (pos + 4 < v.byteLength) {
         const marque = v.getUint16(pos), taille = v.getUint16(pos + 2);
@@ -89,24 +93,43 @@
             return null;
           };
           const texte = (ent) => { if (!ent) return null; const o = ent.nb > 4 ? u32(ent.val) : ent.val; let s = ""; for (let k = 0; k < ent.nb - 1 && t + o + k < v.byteLength; k++) s += String.fromCharCode(v.getUint8(t + o + k)); return s; };
+          // Coordonnée GPS : 3 fractions (degrés, minutes, secondes) puis la lettre N/S ou E/W
+          const coord = (gifd, tagVal, tagRef) => {
+            const c = lire(gifd, tagVal), r = lire(gifd, tagRef);
+            if (!c || !r || c.nb < 3) return null;
+            const o = u32(c.val);
+            const fr = (k) => { const d = u32(o + k * 8 + 4); return d ? u32(o + k * 8) / d : 0; };
+            const val = fr(0) + fr(1) / 60 + fr(2) / 3600;
+            const lettre = String.fromCharCode(v.getUint8(t + r.val));
+            return lettre === "S" || lettre === "W" ? -val : val;
+          };
           const ifd0 = u32(4);
           const exifPtr = lire(ifd0, 0x8769);
           let d = exifPtr ? texte(lire(u32(exifPtr.val), 0x9003)) : null;   // DateTimeOriginal
           if (!d) d = texte(lire(ifd0, 0x0132));                              // DateTime
           const m = d && d.match(/^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2})/);
-          return m && m[1] !== "0000" ? { jour: m[1] + "-" + m[2] + "-" + m[3], heure: Number(m[4]) + " h " + m[5] } : null;
+          const date = m && m[1] !== "0000" ? { jour: m[1] + "-" + m[2] + "-" + m[3], heure: Number(m[4]) + " h " + m[5] } : null;
+          let position = null;
+          const gpsPtr = lire(ifd0, 0x8825);
+          if (gpsPtr) {
+            const g = u32(gpsPtr.val);
+            const lat = coord(g, 2, 1), lng = coord(g, 4, 3);
+            if (lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0)) position = { lat, lng };
+          }
+          return { date, pos: position };
         }
         if ((marque & 0xff00) !== 0xff00 || marque === 0xffda) break;
         pos += 2 + taille;
       }
     } catch (e) {}
-    return null;
+    return vide;
   }
 
   // ---------- L'album ----------
   async function chargerPhotos(cle) { try { return await Nuage.listerPhotos(cle); } catch (e) { return []; } }
-  function vignette(p) {
+  function vignette(p, plus) {
     const orga = Nuage.organisateur, on = p.id === epinglee;
+    const coche = modeSelection ? `<span class="photo-coche${selection.has(p.id) ? " on" : ""}" aria-hidden="true">${selection.has(p.id) ? "✓" : ""}</span>` : "";
     const outils = orga ? `
           <button type="button" class="photo-suppr" data-suppr-photo="${esc(p.id)}" aria-label="Supprimer cette photo"><span>${croix("#b91c1c")}</span></button>
           <button type="button" class="photo-privee${p.privee ? " oui" : ""}" data-privee="${esc(p.id)}" aria-pressed="${p.privee}" aria-label="${p.privee ? "Photo privée, la rendre visible" : "Rendre cette photo privée"}">
@@ -114,7 +137,7 @@
           </button>` : "";
     return `<div class="photo${on ? " epinglee" : ""}${p.privee ? " privee" : ""}">
           <button type="button" class="photo-btn" data-voir="${esc(p.id)}" aria-label="Voir la photo en grand${on ? " (épinglée à ton commentaire)" : ""}">
-            <img src="${esc(Nuage.urlPhoto(p.id))}" alt="" loading="lazy">
+            <img src="${esc(Nuage.urlPhoto(p.id))}" alt="" loading="lazy">${plus ? `<span class="photo-plus">+${plus}</span>` : ""}${coche}
           </button>${outils}
         </div>`;
   }
@@ -139,15 +162,64 @@
           ${groupes.map((g) => `<button type="button" role="tab" data-filtre="${esc(g.cle)}" aria-selected="${filtreJour === g.cle}">${g.cle ? esc(courtJour(g.cle)) : "Autres"}</button>`).join("")}
         </div>` : "";
       const visibles = filtreJour === "tous" ? groupes : groupes.filter((g) => g.cle === filtreJour);
-      zone.innerHTML = pastilles + visibles.map((g) => `<div class="album-groupe">
+      zone.innerHTML = barreSelection() + pastilles + visibles.map((g) => `<div class="album-groupe">
           <p class="album-jour-titre">${g.cle ? esc(titreJour(g.cle)) : "Autres photos"} <span>· ${g.photos.length} photo${g.photos.length > 1 ? "s" : ""}</span></p>
-          <div class="album-grille">${g.photos.map(vignette).join("")}</div>
+          <div class="album-grille">${g.photos.slice(0, 3).map((p, k) => vignette(p, k === 2 && g.photos.length > 3 ? g.photos.length - 3 : 0)).join("")}</div>
         </div>`).join("");
     }
     $("albumAide").hidden = !photos.some((p) => !p.privee);
     $("albumOrga").hidden = !orga;
     if (orga) $("albumCompte").textContent = photos.length + " / " + maxPhotos() + " photos dans l'étape";
     dessinerEpingle();
+  }
+  // Sélection multiple (organisateur) : cocher des photos, puis leur donner une position d'un coup
+  let modeSelection = false, lieuxSelec = [];
+  const selection = new Set();
+  function barreSelection() {
+    if (!Nuage.organisateur || !photos.length) return "";
+    if (!modeSelection) return `<div class="selec-barre"><button type="button" class="selec-bouton" data-selec-mode>Sélectionner des photos</button></div>`;
+    const n = selection.size;
+    return `<div class="selec-barre on">
+        <p><b>${n}</b> photo${n > 1 ? "s" : ""} sélectionnée${n > 1 ? "s" : ""}</p>
+        <div class="selec-actions">
+          <button type="button" class="selec-bouton" data-selec-tout>Tout sélectionner</button>
+          <button type="button" class="selec-bouton" data-selec-annuler>Terminer</button>
+        </div>
+        <div class="vis-pos-ligne">
+          <input type="search" id="selecLieu" placeholder="Lieu pour ces photos, ex : Angkor Wat" aria-label="Chercher le lieu des photos sélectionnées">
+          <button type="button" class="vis-pos-btn" data-selec-chercher${n ? "" : " disabled"}>Chercher</button>
+        </div>
+        <div class="vis-pos-res" id="selecRes"></div>
+        <div class="vis-pos-ligne"><button type="button" class="vis-pos-btn" data-selec-carte${n ? "" : " disabled"}>Placer en touchant la carte</button></div>
+        <p class="vis-pos-aide" id="selecAide"></p>
+      </div>`;
+  }
+  // Donne la même position à une liste de photos
+  async function placerLot(liste, pos) {
+    if (!liste || !liste.length) return;
+    let ratees = 0;
+    for (const p of liste) {
+      try { await Nuage.changerPosition(p.id, pos); p.lat = pos ? pos.lat : null; p.lng = pos ? pos.lng : null; }
+      catch (e) { ratees++; }
+    }
+    selection.clear(); modeSelection = false; lieuxSelec = [];
+    dessinerPhotos();
+    $("albumEtat").textContent = ratees ? ratees + " photo(s) n'ont pas pu être placées. Réessaie." : (pos ? liste.length + " photo(s) placée(s) sur la carte" : liste.length + " position(s) effacée(s)");
+    if (window.rafraichirPhotosCarte) window.rafraichirPhotosCarte();
+  }
+  async function chercherLieuGroupe() {
+    const champ = document.getElementById("selecLieu");
+    const q = champ ? champ.value.trim() : "";
+    const aide = document.getElementById("selecAide");
+    if (q.length < 2) { aide.textContent = "Écris au moins 2 lettres."; return; }
+    aide.textContent = "Recherche…";
+    try {
+      const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=4&accept-language=fr&q=" + encodeURIComponent(q));
+      const data = await r.json();
+      lieuxSelec = data.map((x) => { const m = String(x.display_name || "").split(",").map((s) => s.trim()); return { nom: x.name || m[0], ou: m.slice(1, 4).join(", "), lat: +x.lat, lng: +x.lon }; });
+    } catch (e) { lieuxSelec = []; }
+    document.getElementById("selecRes").innerHTML = lieuxSelec.map((l, i) => `<button type="button" class="vis-lieu" data-selec-lieu="${i}"><b>${esc(l.nom)}</b><small>${esc(l.ou)}</small></button>`).join("");
+    aide.textContent = lieuxSelec.length ? "Touche le bon lieu : il sera mis sur toutes les photos sélectionnées." : "Aucun lieu trouvé. Essaie un autre nom, ou touche la carte.";
   }
   function dessinerEpingle() {
     const p = photos.find((x) => x.id === epinglee);
@@ -178,9 +250,10 @@
     const tous = [...fichiers].filter((f) => /^image\//.test(f.type) || /\.(jpe?g|png|heic|webp)$/i.test(f.name));
     envoi = { cle: etapeCle, tous: [], photos: [], trop: 0 };
     for (const f of tous) {
-      const d = await dateDeLaPhoto(f);
+      const exif = await lireExif(f);
+      const d = exif.date;
       const dansEtape = d && joursEtape.some((j) => j.cle === d.jour);
-      envoi.tous.push({ fichier: f, url: URL.createObjectURL(f), date: d, jour: dansEtape ? d.jour : null });
+      envoi.tous.push({ fichier: f, url: URL.createObjectURL(f), date: d, jour: dansEtape ? d.jour : null, pos: exif.pos });
     }
     limiterEnvoi();
     const voile = document.createElement("div");
@@ -227,7 +300,7 @@
       return `<div class="envoi-photo">
           <img src="${esc(p.url)}" alt="">
           <div>
-            <p class="${p.jour ? "" : "envoi-a-choisir"}">${esc(info)}</p>
+            <p class="${p.jour ? "" : "envoi-a-choisir"}">${esc(info)}${p.pos ? " · position GPS trouvée" : " · pas de position GPS"}</p>
             <div class="envoi-jours" role="radiogroup" aria-label="Jour de la photo ${k + 1}">
               ${joursEtape.map((j) => `<button type="button" role="radio" data-k="${k}" data-jour="${j.cle}" aria-checked="${p.jour === j.cle}">${esc(courtJour(j.cle))}</button>`).join("")}
             </div>
@@ -264,12 +337,13 @@
     let faites = 0, ratees = 0;
     for (const p of envoi.photos) {
       ok.textContent = "Envoi " + (faites + ratees + 1) + " sur " + envoi.photos.length + "…";
-      try { await Nuage.envoyerPhoto(cle, await reduire(p.fichier), p.jour); faites++; }
+      try { await Nuage.envoyerPhoto(cle, await reduire(p.fichier), p.jour, p.pos); faites++; }
       catch (x) { ratees++; etat.textContent = x.message || "Une photo n'a pas pu être envoyée."; }
     }
     $("albumEtat").textContent = faites ? faites + " photo" + (faites > 1 ? "s ajoutées" : " ajoutée") : "";
     if (!ratees) fermerEnvoi(); else { ok.disabled = false; ok.textContent = "Fermer"; envoi.photos = []; envoi.tous = []; }
     if (cle === etapeCle) { photos = triPhotos(await chargerPhotos(cle)); dessinerPhotos(); }
+    if (window.rafraichirPhotosCarte) window.rafraichirPhotosCarte();
   }
   function fermerEnvoi() {
     const v = $("envoiVoile");
@@ -283,6 +357,13 @@
     try { return await Nuage.listerCommentaires(cle); }
     catch (e) { return e.statut === 404 ? [] : null; } // voyage pas encore en ligne : pas de commentaires
   }
+  // Pastilles emoji avec compteur (ton choix en orange) + « ＋ » pour en ajouter
+  function reactionsHtml(c) {
+    const r = c.reactions || {}, moi = c.mes || [];
+    const chips = Object.keys(r).map((e) => `<button type="button" class="com-reac${moi.includes(e) ? " on" : ""}" data-reac="${esc(c.id)}" data-emoji="${esc(e)}" aria-pressed="${moi.includes(e)}">${e} <b>${r[e]}</b></button>`).join("");
+    const choix = REACTIONS.map((e) => `<button type="button" class="com-reac-choix" data-reac="${esc(c.id)}" data-emoji="${esc(e)}" aria-label="Réagir avec ${e}">${e}</button>`).join("");
+    return `<div class="com-reacs">${chips}<button type="button" class="com-reac com-plus" data-picker="${esc(c.id)}" aria-label="Ajouter une réaction">＋</button><div class="com-picker" hidden data-zone="${esc(c.id)}">${choix}</div></div>`;
+  }
   function unCom(c, mes, reponse) {
     const p = c.photo_id && photos.find((x) => x.id === c.photo_id && !x.privee);
     const suppr = Nuage.organisateur || mes[c.id] ? `<button type="button" class="com-suppr" data-suppr-com="${esc(c.id)}" aria-label="Supprimer ${reponse ? "cette réponse" : "ce commentaire"}"><span>${croix("#b91c1c")}</span></button>` : "";
@@ -290,7 +371,7 @@
     const badge = c.orga ? " · organisateur" : "";
     const repondre = reponse ? "" : `<button type="button" class="com-repondre" data-repondre="${esc(c.id)}" data-nom="${esc(c.nom)}">Répondre</button>`;
     return `<li class="com${reponse ? " reponse" : ""}${c.orga ? " par-orga" : ""}">${suppr}
-        <div class="com-texte"><p><strong>${esc(c.nom)}</strong> <small>· ${ilYa(c.cree_le)}${badge}</small></p><p>${esc(c.texte)}</p>${repondre}</div>${vignette}
+        <div class="com-texte"><p><strong>${esc(c.nom)}</strong> <small>· ${ilYa(c.cree_le)}${badge}</small></p><p>${esc(c.texte)}</p>${reactionsHtml(c)}${repondre}</div>${vignette}
       </li>`;
   }
   function dessinerComs(coms) {
@@ -394,8 +475,24 @@
       photos = triPhotos(await chargerPhotos(etapeCle)); dessinerPhotos(); rafraichirComs();
       return;
     }
+    if (ev.target.closest("[data-selec-mode]")) { modeSelection = true; dessinerPhotos(); return; }
+    if (ev.target.closest("[data-selec-annuler]")) { modeSelection = false; selection.clear(); lieuxSelec = []; dessinerPhotos(); return; }
+    if (ev.target.closest("[data-selec-tout]")) { photos.forEach((p) => selection.add(p.id)); dessinerPhotos(); return; }
+    if (ev.target.closest("[data-selec-chercher]")) { chercherLieuGroupe(); return; }
+    const lieuGroupe = ev.target.closest("[data-selec-lieu]");
+    if (lieuGroupe) { const l = lieuxSelec[+lieuGroupe.dataset.selecLieu]; if (l) placerLot(photos.filter((p) => selection.has(p.id)), { lat: l.lat, lng: l.lng }); return; }
+    if (ev.target.closest("[data-selec-carte]")) {
+      placementObj = photos.filter((p) => selection.has(p.id));
+      if (window.carteEnPlacement) window.carteEnPlacement(true);
+      return;
+    }
     const filtre = ev.target.closest("[data-filtre]");
     if (filtre) { filtreJour = filtre.dataset.filtre; dessinerPhotos(); return; }
+    if (modeSelection) {
+      const coche = ev.target.closest("[data-voir]");
+      if (coche) { const id = coche.dataset.voir; if (selection.has(id)) selection.delete(id); else selection.add(id); dessinerPhotos(); }
+      return;
+    }
     const voir = ev.target.closest("[data-voir]");
     if (voir) ouvrirVisionneuse(voir.dataset.voir, voir);
   });
@@ -406,6 +503,15 @@
   $("coms").addEventListener("click", (ev) => {
     const voir = ev.target.closest("[data-voir]");
     if (voir) { ev.preventDefault(); ouvrirVisionneuse(voir.dataset.voir, voir); return; }
+    const plus = ev.target.closest("[data-picker]");
+    if (plus) { const z = $("coms").querySelector('[data-zone="' + plus.dataset.picker + '"]'); if (z) z.hidden = !z.hidden; return; }
+    const re = ev.target.closest("[data-reac]");
+    if (re) {
+      Nuage.basculerReaction(re.dataset.reac, re.dataset.emoji)
+        .then(() => rafraichirComs())
+        .catch(() => { $("albumEtat").textContent = "La réaction n'a pas pu être enregistrée. Réessaie."; });
+      return;
+    }
     const rep = ev.target.closest("[data-repondre]");
     if (rep) { reponseA = { id: rep.dataset.repondre, nom: rep.dataset.nom }; dessinerReponseA(); $("comTexte").focus(); return; }
     const b = ev.target.closest("[data-suppr-com]");
@@ -434,6 +540,12 @@
     $("visEtape").textContent = etapeNom;
     $("visPos").textContent = (visIndex + 1) + " sur " + photos.length;
     const plusieurs = photos.length > 1;
+    $("visCarte").hidden = false;
+    $("visPosOrga").hidden = !Nuage.organisateur;
+    if (Nuage.organisateur) {
+      $("visPosEtat").textContent = p.lat != null ? "Placée sur la carte" : "Pas encore placée : elle apparaît au point de l'étape";
+      $("visPosAide").hidden = true;
+    }
     $("visPrec").hidden = !plusieurs;
     $("visSuiv").hidden = !plusieurs;
     $("visVignettes").hidden = !plusieurs;
@@ -527,12 +639,85 @@
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) aller(dx < 0 ? 1 : -1);
   });
 
+  // « Voir sur la carte » : ferme la photo et montre son point sur la carte
+  $("visCarte").addEventListener("click", () => {
+    const p = photos[visIndex];
+    if (!p) return;
+    fermerVisionneuse();
+    if (window.montrerPhotoSurCarte) window.montrerPhotoSurCarte(p.id, enAttente);
+  });
+
+  // Position de la photo (organisateur) : recherche de lieu, ou placement en touchant la carte
+  let lieuxTrouves = [], placementObj = null;
+  async function enregistrerPosition(p, pos) {
+    try { await Nuage.changerPosition(p.id, pos); }
+    catch (e) { $("visPosAide").textContent = "La position n'a pas pu être enregistrée. Réessaie."; $("visPosAide").hidden = false; return; }
+    p.lat = pos ? pos.lat : null; p.lng = pos ? pos.lng : null;
+    $("visLieuRes").innerHTML = ""; lieuxTrouves = [];
+    visDessiner();
+    if (window.rafraichirPhotosCarte) window.rafraichirPhotosCarte();
+  }
+  async function chercherLieu() {
+    const q = $("visLieu").value.trim();
+    if (q.length < 2) { $("visPosAide").textContent = "Écris au moins 2 lettres."; $("visPosAide").hidden = false; return; }
+    $("visPosAide").textContent = "Recherche…"; $("visPosAide").hidden = false;
+    try {
+      const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=4&accept-language=fr&q=" + encodeURIComponent(q));
+      const data = await r.json();
+      lieuxTrouves = data.map((x) => { const m = String(x.display_name || "").split(",").map((s) => s.trim()); return { nom: x.name || m[0], ou: m.slice(1, 4).join(", "), lat: +x.lat, lng: +x.lon }; });
+    } catch (e) { lieuxTrouves = []; }
+    $("visLieuRes").innerHTML = lieuxTrouves.map((l, i) => `<button type="button" class="vis-lieu" data-lieu="${i}"><b>${esc(l.nom)}</b><small>${esc(l.ou)}</small></button>`).join("");
+    $("visPosAide").textContent = lieuxTrouves.length ? "Touche le bon lieu." : "Aucun lieu trouvé. Essaie un autre nom, ou place la photo en touchant la carte.";
+  }
+  $("visChercher").addEventListener("click", chercherLieu);
+  $("visLieu").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); chercherLieu(); } });
+  $("visLieuRes").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-lieu]");
+    const p = photos[visIndex];
+    if (!b || !p) return;
+    const l = lieuxTrouves[+b.dataset.lieu];
+    if (l) enregistrerPosition(p, { lat: l.lat, lng: l.lng });
+  });
+  $("visEffacerPos").addEventListener("click", () => { const p = photos[visIndex]; if (p) enregistrerPosition(p, null); });
+  $("visPlacer").addEventListener("click", () => {
+    const p = photos[visIndex];
+    if (!p || !window.carteEnPlacement) return;
+    placementObj = [p];
+    fermerVisionneuse();
+    window.carteEnPlacement(true, p);
+  });
+  // Appelé par app.js quand l'organisateur touche la carte pendant un placement
+  window.placementPhoto = {
+    actif: () => !!placementObj,
+    valider(lat, lng) { const liste = placementObj; placementObj = null; if (liste && liste.length) placerLot(liste, { lat, lng }); },
+    annuler() { placementObj = null; }
+  };
+
+  // Points photo pour la carte : toutes les photos de toutes les étapes
+  window.photosDesEtapes = async function () {
+    if (!pret || typeof VOYAGE === "undefined" || !VOYAGE) return [];
+    const res = [];
+    for (let i = 0; i < VOYAGE.etapes.length; i++) {
+      const e = VOYAGE.etapes[i];
+      const liste = await chargerPhotos(cleEtape(e.nom));
+      liste.forEach((p) => res.push({ id: p.id, jour: p.jour || null, lat: p.lat, lng: p.lng, etapeIndex: i, etapeNom: e.nom, approx: p.lat == null || p.lng == null }));
+    }
+    return res;
+  };
+  // Ouvre l'album d'une étape sur une photo (depuis la carte)
+  window.voirPhotoDansAlbum = async function (i, id) {
+    enAttente = VOYAGE.etapes[i];
+    await afficherEtape(enAttente);
+    if (photos.some((x) => x.id === id)) ouvrirVisionneuse(id, null);
+  };
+
   // ---------- Lancement ----------
   try { $("comNom").value = localStorage.getItem(CLE_NOM) || ""; } catch (e) {}
   Nuage.pret.then((ok) => {
     if (!ok) return;
     pret = true;
     majOrganisateur();
+    if (window.rafraichirPhotosCarte) window.rafraichirPhotosCarte();
     // Si la fiche était déjà affichée avant que Cloudflare réponde
     if (!enAttente && typeof VOYAGE !== "undefined" && VOYAGE && typeof choisie !== "undefined") enAttente = VOYAGE.etapes[choisie];
     if (enAttente) afficherEtape(enAttente);
