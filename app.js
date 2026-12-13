@@ -565,6 +565,8 @@ function dessinerTout() {
   dessinerFiche();
   dessinerBudget();
   dessinerCarte();
+  // Les photos sont demandées ici, une fois le voyage chargé (sinon la liste est vide au démarrage)
+  if (window.rafraichirPhotosCarte) window.rafraichirPhotosCarte();
 }
 
 // ---------- Les clics ----------
