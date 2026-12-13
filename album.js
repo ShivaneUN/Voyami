@@ -164,7 +164,7 @@
       const visibles = filtreJour === "tous" ? groupes : groupes.filter((g) => g.cle === filtreJour);
       zone.innerHTML = barreSelection() + pastilles + visibles.map((g) => `<div class="album-groupe">
           <p class="album-jour-titre">${g.cle ? esc(titreJour(g.cle)) : "Autres photos"} <span>· ${g.photos.length} photo${g.photos.length > 1 ? "s" : ""}</span></p>
-          <div class="album-grille">${g.photos.slice(0, 3).map((p, k) => vignette(p, k === 2 && g.photos.length > 3 ? g.photos.length - 3 : 0)).join("")}</div>
+          <div class="album-grille">${(modeSelection ? g.photos : g.photos.slice(0, 3)).map((p, k) => vignette(p, !modeSelection && k === 2 && g.photos.length > 3 ? g.photos.length - 3 : 0)).join("")}</div>
         </div>`).join("");
     }
     $("albumAide").hidden = !photos.some((p) => !p.privee);

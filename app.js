@@ -389,6 +389,37 @@ function creerCarte() {
 // ---------- Les photos sur la carte ----------
 let photosCarte = [], calquePhotos = null;
 const marqueursPhotos = {};
+// ---------- Ville et pays de chaque photo (recherche d'après la position GPS) ----------
+const CLE_LIEUX = "voyamiLieux";
+let lieuxCache = {};
+try { lieuxCache = JSON.parse(localStorage.getItem(CLE_LIEUX) || "{}") || {}; } catch (e) { lieuxCache = {}; }
+const lieuxEnAttente = {};
+let fileLieux = Promise.resolve();
+function cleLieu(lat, lng) { return lat.toFixed(3) + "," + lng.toFixed(3); }
+// Une seule requête à la fois, espacée d'une seconde (règle du service de recherche)
+function chercherLieu(lat, lng) {
+  const cle = cleLieu(lat, lng);
+  if (lieuxCache[cle]) return Promise.resolve(lieuxCache[cle]);
+  if (lieuxEnAttente[cle]) return lieuxEnAttente[cle];
+  lieuxEnAttente[cle] = fileLieux = fileLieux.then(() => new Promise((ok) => setTimeout(ok, 1000)))
+    .then(() => fetch("https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=fr&lat=" + lat + "&lon=" + lng))
+    .then((r) => r.json())
+    .then((d) => {
+      const a = (d && d.address) || {};
+      const ville = a.city || a.town || a.village || a.municipality || a.county || a.state || "";
+      const res = { ville, pays: a.country || "" };
+      if (ville || res.pays) { lieuxCache[cle] = res; try { localStorage.setItem(CLE_LIEUX, JSON.stringify(lieuxCache)); } catch (e) {} }
+      return res;
+    })
+    .catch(() => null)
+    .finally(() => { delete lieuxEnAttente[cle]; });
+  return lieuxEnAttente[cle];
+}
+function texteLieu(p, e) {
+  const l = p.lat != null ? lieuxCache[cleLieu(p.lat, p.lng)] : null;
+  if (!l) return e.nom;
+  return [l.ville, l.pays].filter(Boolean).join(", ") || e.nom;
+}
 function dessinerPhotosCarte() {
   if (!carte) return;
   if (!calquePhotos) calquePhotos = L.layerGroup().addTo(carte);
@@ -405,8 +436,13 @@ function dessinerPhotosCarte() {
       iconSize: [26, 26], iconAnchor: [13, 13]
     });
     const m = L.marker([lat, lng], { icon: icone, keyboard: true, title: e.nom + (p.approx ? " (position de l'étape)" : "") }).addTo(calquePhotos);
+    m.bindTooltip(texteLieu(p, e), { permanent: true, direction: "right", offset: [14, 0], className: "pin-nom" });
     m.on("click", () => ouvrirPhotoCarte(p));
     marqueursPhotos[p.id] = m;
+    // Cherche la ville si elle n'est pas encore connue, puis met à jour l'étiquette
+    if (!p.approx && p.lat != null && !lieuxCache[cleLieu(p.lat, p.lng)]) {
+      chercherLieu(p.lat, p.lng).then((l) => { if (l) m.setTooltipContent(texteLieu(p, e)); });
+    }
   });
 }
 function ouvrirPhotoCarte(p) {
@@ -414,7 +450,7 @@ function ouvrirPhotoCarte(p) {
   const m = marqueursPhotos[p.id];
   if (!e || !m) return;
   const jour = p.jour ? p.jour.slice(8) + "/" + p.jour.slice(5, 7) : "sans jour";
-  const html = `<div class="pin-fiche"><strong>${esc(e.nom)}</strong><span>${esc(jour)}${p.approx ? " · position de l'étape" : ""}</span><button type="button" class="pin-fiche-bouton" data-voir-photo="${esc(p.id)}" data-etape="${p.etapeIndex}">Voir dans l'album</button></div>`;
+  const html = `<div class="pin-fiche"><div class="pin-apercu"><img src="${esc(Nuage.urlPhoto(p.id))}" alt=""><div><strong>${esc(texteLieu(p, e))}</strong><span>${esc(e.nom)} · ${esc(jour)}${p.approx ? " · position de l'étape" : ""}</span></div></div><button type="button" class="pin-fiche-bouton" data-voir-photo="${esc(p.id)}" data-etape="${p.etapeIndex}">Voir dans l'album</button></div>`;
   m.bindPopup(html).openPopup();
 }
 document.addEventListener("click", (ev) => {
