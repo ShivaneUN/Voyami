@@ -454,7 +454,7 @@ function dessinerPhotosCarte() {
     if (lat == null || lng == null) return;
     const icone = L.divIcon({
       className: "",
-      html: `<div class="pin-photo${p.approx ? " approx" : ""}" title="${esc(e.nom)}"><img src="${esc(Nuage.urlMini(p.id))}" alt="" loading="lazy"><b>${p.etapeIndex + 1}</b></div>`,
+      html: `<div class="pin-photo${p.approx ? " approx" : ""}" title="${esc(e.nom)}">${p.mini ? `<img src="${esc(Nuage.urlMini(p.id))}" alt="" loading="lazy">` : ""}<b>${p.etapeIndex + 1}</b></div>`,
       iconSize: [32, 32], iconAnchor: [16, 16]
     });
     const m = L.marker([lat, lng], { icon: icone, keyboard: true, title: e.nom + (p.approx ? " (position de l'étape)" : "") }).addTo(calquePhotos);

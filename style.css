@@ -733,3 +733,7 @@ body.carte-grande .carte-fond { top: auto; bottom: calc(70px + env(safe-area-ins
 .pastille-n { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: var(--orange); color: #fff; font: 700 11px/1 var(--police); box-sizing: border-box; }
 .onglets button[aria-selected="true"] .pastille-n { background: #fff; color: var(--brun); }
 .etape-nouveau { margin-left: auto; display: inline-flex; gap: 4px; }
+.vis-action-icone { min-width: 48px; padding: 0 12px; }
+.vis-action-icone[aria-pressed="true"] { background: var(--or); color: var(--texte); }
+.vis-action-icone[aria-pressed="true"] svg path { fill: none; }
+.vis-actions { flex-wrap: wrap; gap: 10px; }

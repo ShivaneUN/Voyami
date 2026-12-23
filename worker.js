@@ -281,7 +281,8 @@ async function api(requete, env, url) {
         const p = await db.prepare("SELECT etape, image, mini, privee FROM photos WHERE id = ?").bind(id).first();
         if (!p || (p.privee && !orga) || !(await voyageVisible(db, p.etape.split("/")[0], orga))) return new Response("Introuvable", { status: 404 });
         // ?mini=1 : la petite vignette (si elle existe), sinon la photo entière
-        const bin = atob(url.searchParams.get("mini") && p.mini ? p.mini : p.image), octets = new Uint8Array(bin.length);
+        if (url.searchParams.get("mini") && !p.mini) return new Response("Pas de vignette", { status: 404 }); // jamais la grande photo à la place
+        const bin = atob(url.searchParams.get("mini") ? p.mini : p.image), octets = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) octets[i] = bin.charCodeAt(i);
         return new Response(octets, { headers: { "content-type": "image/jpeg", "cache-control": p.privee ? "private, max-age=3600" : "public, max-age=86400" } });
       }

@@ -335,6 +335,12 @@
         <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
         <span id="visComN">0</span>
       </button>
+      <button type="button" class="vis-action vis-action-icone" id="visEpingler" aria-pressed="false" aria-label="Épingler à mon commentaire">
+        <svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 2l4 4-3 1-3 3 .5 3L5 9.5 2 14M10 2L9 5 6 8" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button type="button" class="vis-action vis-action-icone" id="visCarte" aria-label="Voir sur la carte">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+      </button>
     </div>
     <div class="vis-vignettes" id="visVignettes"></div>
     <div class="vis-bas">
@@ -342,11 +348,6 @@
         <span>Jour</span>
         <select id="visJour"></select>
       </label>
-      <button type="button" class="vis-epingler" id="visEpingler">
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 2l4 4-3 1-3 3 .5 3L5 9.5 2 14M10 2L9 5 6 8" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span id="visEpinglerTexte">Épingler à mon commentaire</span>
-      </button>
-      <button type="button" class="vis-carte" id="visCarte">📍 Voir sur la carte</button>
     </div>
     <div class="vis-feuille" id="visFeuille" hidden role="dialog" aria-label="Commentaires">
       <button type="button" class="vis-feuille-poignee" id="visFeuillePoignee" aria-label="Fermer les commentaires"><span></span></button>

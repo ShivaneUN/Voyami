@@ -567,7 +567,7 @@
     $("visSuiv").hidden = !plusieurs;
     $("visVignettes").hidden = !plusieurs;
     $("visVignettes").innerHTML = photos.map((x, k) =>
-      `<button type="button" class="vis-vignette${k === visIndex ? " active" : ""}" data-k="${k}" aria-label="Voir la photo ${k + 1}"${k === visIndex ? ' aria-current="true"' : ""}><img src="${esc(Nuage.urlPhoto(x.id))}" alt="" loading="lazy"></button>`).join("");
+      `<button type="button" class="vis-vignette${k === visIndex ? " active" : ""}" data-k="${k}" aria-label="Voir la photo ${k + 1}"${k === visIndex ? ' aria-current="true"' : ""}><img src="${esc(x.mini ? Nuage.urlMini(x.id) : Nuage.urlPhoto(x.id))}" alt="" loading="lazy"></button>`).join("");
     const active = $("visVignettes").querySelector(".active");
     if (active) active.scrollIntoView({ block: "nearest", inline: "center" });
     // Épingler : pas pour une photo privée
@@ -580,7 +580,8 @@
         joursEtape.map((j) => `<option value="${j.cle}"${p.jour === j.cle ? " selected" : ""}>${esc(titreJour(j.cle))}</option>`).join("");
     }
     $("visEpingler").classList.toggle("on", on);
-    $("visEpinglerTexte").textContent = on ? "Épinglée à mon commentaire" : "Épingler à mon commentaire";
+    $("visEpingler").setAttribute("aria-pressed", String(on));
+    $("visEpingler").setAttribute("aria-label", on ? "Épinglée à mon commentaire (retirer)" : "Épingler à mon commentaire");
     // On charge à l'avance les photos d'à côté
     [visIndex - 1, visIndex + 1].forEach((k) => { const q = photos[(k + photos.length) % photos.length]; if (q) new Image().src = Nuage.urlPhoto(q.id); });
   }
@@ -754,7 +755,7 @@
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18 }).addTo(vMap);
     }
     const icone = L.divIcon({ className: "", iconSize: [32, 32], iconAnchor: [16, 16],
-      html: `<div class="pin-photo${p.lat == null ? " approx" : ""}"><img src="${esc(Nuage.urlMini(p.id))}" alt=""></div>` });
+      html: `<div class="pin-photo${p.lat == null ? " approx" : ""}">${p.mini ? `<img src="${esc(Nuage.urlMini(p.id))}" alt="">` : ""}</div>` });
     if (vMarq) vMarq.remove();
     vMarq = L.marker([lat, lng], { icon: icone, interactive: false }).addTo(vMap);
     vMap.setView([lat, lng], p.lat != null ? 14 : 11, { animate: false });
