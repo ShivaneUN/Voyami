@@ -452,7 +452,9 @@ function texteLieu(p, e) {
 // Les photos sont dessinées petit à petit : seulement celles qui sont à l'écran (les plus proches du centre d'abord), par petits paquets
 const MAX_PHOTOS_CARTE = 30;
 let majPhotosMinuteur = 0, lotMinuteur = 0, etiquettesFixes = true, vignettesCarte = false;
-const ZOOM_VIGNETTES = 12; // à partir de ce zoom (à peu près la ville), les points montrent la mini photo
+// Plus on zoome, plus il y a de vignettes (les plus proches du centre d'abord)
+function nbVignettes(zoom) { return zoom < 9 ? 0 : zoom < 10 ? 6 : zoom < 11 ? 10 : zoom < 12 ? 16 : zoom < 13 ? 22 : MAX_PHOTOS_CARTE; }
+let calquePoints = null, rendu = null;
 function positionPhoto(p) {
   const e = VOYAGE.etapes[p.etapeIndex];
   if (!e) return null;
@@ -463,7 +465,7 @@ function creerMarqueurPhoto(p, pos, fixe) {
   const e = pos.e;
   const icone = L.divIcon({
     className: "",
-    html: `<div class="pin-photo${p.approx ? " approx" : ""}" title="${esc(e.nom)}">${p.mini && vignettesCarte ? `<img src="${esc(Nuage.urlMini(p.id))}" alt="" loading="lazy">` : ""}<b>${p.etapeIndex + 1}</b></div>`,
+    html: `<div class="pin-photo${p.approx ? " approx" : ""}" title="${esc(e.nom)}">${p.mini ? `<img src="${esc(Nuage.urlMini(p.id))}" alt="" loading="lazy">` : ""}<b>${p.etapeIndex + 1}</b></div>`,
     iconSize: [32, 32], iconAnchor: [16, 16]
   });
   const m = L.marker([pos.lat, pos.lng], { icon: icone, keyboard: true, title: e.nom + (p.approx ? " (position de l'étape)" : "") });
@@ -490,11 +492,9 @@ function majPhotosVisibles() {
     candidates.push({ p, pos, d: centre.distanceTo([pos.lat, pos.lng]) });
   });
   candidates.sort((x, y) => x.d - y.d);
-  const gardees = candidates.slice(0, MAX_PHOTOS_CARTE);
+  const gardees = candidates.slice(0, nbVignettes(carte.getZoom()));
   // Les noms restent affichés s'il y a peu de photos à l'écran ; sinon ils apparaissent au toucher
   const fixes = gardees.length <= 12;
-  const vign = carte.getZoom() >= ZOOM_VIGNETTES;
-  if (vign !== vignettesCarte) { calquePhotos.clearLayers(); Object.keys(marqueursPhotos).forEach((k) => delete marqueursPhotos[k]); vignettesCarte = vign; }
   if (fixes !== etiquettesFixes) { calquePhotos.clearLayers(); Object.keys(marqueursPhotos).forEach((k) => delete marqueursPhotos[k]); etiquettesFixes = fixes; }
   const voulues = new Set(gardees.map((x) => x.p.id));
   Object.keys(marqueursPhotos).forEach((id) => { if (!voulues.has(id)) { calquePhotos.removeLayer(marqueursPhotos[id]); delete marqueursPhotos[id]; } });
@@ -504,10 +504,23 @@ function majPhotosVisibles() {
     if (aAjouter.length) lotMinuteur = setTimeout(lot, 40);
   })();
 }
+function dessinerPoints() {
+  if (!rendu) rendu = L.canvas({ padding: 0.3 });
+  if (!calquePoints) calquePoints = L.layerGroup().addTo(carte);
+  calquePoints.clearLayers();
+  photosCarte.forEach((p) => {
+    const pos = positionPhoto(p);
+    if (!pos) return;
+    const c = VOYAGE.etapes[p.etapeIndex].couleur || "#b45309";
+    L.circleMarker([pos.lat, pos.lng], { renderer: rendu, radius: 6, weight: 2, color: "#fff", fillColor: p.approx ? "#999" : "#b45309", fillOpacity: 1 })
+      .on("click", () => ouvrirPhotoCarte(p)).addTo(calquePoints);
+  });
+}
 function dessinerPhotosCarte() {
   if (!carte) return;
   if (!calquePhotos) calquePhotos = L.layerGroup().addTo(carte);
   calquePhotos.clearLayers();
+  dessinerPoints();
   Object.keys(marqueursPhotos).forEach((k) => delete marqueursPhotos[k]);
   majPhotosVisibles();
   if (!carte._photosEcoute) {
@@ -519,10 +532,10 @@ function ouvrirPhotoCarte(p) {
   const e = VOYAGE.etapes[p.etapeIndex];
   const pos = positionPhoto(p);
   if (!e || !pos) return;
-  const m = marqueursPhotos[p.id] || creerMarqueurPhoto(p, pos, false);
+
   const jour = p.jour ? p.jour.slice(8) + "/" + p.jour.slice(5, 7) : "sans jour";
   const html = `<div class="pin-fiche"><div class="pin-apercu">${p.mini ? `<img src="${esc(Nuage.urlMini(p.id))}" alt="">` : ""}<div><strong>${esc(texteLieu(p, e))}</strong><span>${esc(e.nom)} · ${esc(jour)}${p.approx ? " · position de l'étape" : ""}</span></div></div><button type="button" class="pin-fiche-bouton" data-voir-photo="${esc(p.id)}" data-etape="${p.etapeIndex}">Voir dans l'album</button></div>`;
-  m.bindPopup(html).openPopup();
+  L.popup({ offset: [0, -4] }).setLatLng([pos.lat, pos.lng]).setContent(html).openOn(carte);
 }
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-voir-photo]");
