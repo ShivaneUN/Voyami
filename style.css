@@ -760,3 +760,4 @@ body.carte-grande .carte-fond { top: auto; bottom: calc(70px + env(safe-area-ins
 .vis-vignette { background: #3a3a3a; }
 .photo-attente { display: block; width: 100%; height: 100%; background: #e9dfd0; }
 .com-photo { background: #e9dfd0; }
+.pin-photo:not(:has(img)) { background: var(--orange); }
