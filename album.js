@@ -138,7 +138,7 @@
           </button>` : "";
     return `<div class="photo${on ? " epinglee" : ""}${p.privee ? " privee" : ""}">
           <button type="button" class="photo-btn" data-voir="${esc(p.id)}" aria-label="Voir la photo en grand${on ? " (épinglée à ton commentaire)" : ""}">
-            <img src="${esc(p.mini ? Nuage.urlMini(p.id) : Nuage.urlPhoto(p.id))}" alt="" loading="lazy" decoding="async">${plus ? `<span class="photo-plus">+${plus}</span>` : ""}${p.lat != null ? '<span class="photo-pin" title="Placée sur la carte" aria-label="Placée sur la carte">📍</span>' : ""}${coche}
+            ${p.mini ? `<img src="${esc(Nuage.urlMini(p.id))}" alt="" loading="lazy" decoding="async">` : `<span class="photo-attente" aria-hidden="true"></span>`}${plus ? `<span class="photo-plus">+${plus}</span>` : ""}${p.lat != null ? '<span class="photo-pin" title="Placée sur la carte" aria-label="Placée sur la carte">📍</span>' : ""}${coche}
           </button>${outils}
         </div>`;
   }
@@ -377,7 +377,7 @@
   function unCom(c, mes, reponse) {
     const p = c.photo_id && photos.find((x) => x.id === c.photo_id && !x.privee);
     const suppr = Nuage.organisateur || mes[c.id] ? `<button type="button" class="com-suppr" data-suppr-com="${esc(c.id)}" aria-label="Supprimer ${reponse ? "cette réponse" : "ce commentaire"}"><span>${croix("#b91c1c")}</span></button>` : "";
-    const vignette = p ? `<a class="com-photo" href="${esc(Nuage.urlPhoto(p.id))}" data-voir="${esc(p.id)}" aria-label="Voir la photo épinglée en grand"><img src="${esc(p.mini ? Nuage.urlMini(p.id) : Nuage.urlPhoto(p.id))}" alt="" loading="lazy"></a>` : "";
+    const vignette = p ? `<a class="com-photo" href="${esc(Nuage.urlPhoto(p.id))}" data-voir="${esc(p.id)}" aria-label="Voir la photo épinglée en grand">${p.mini ? `<img src="${esc(Nuage.urlMini(p.id))}" alt="" loading="lazy">` : ""}</a>` : "";
     const badge = c.orga ? " · organisateur" : "";
     const repondre = reponse ? "" : `<button type="button" class="com-repondre" data-repondre="${esc(c.id)}" data-nom="${esc(c.nom)}">Répondre</button>`;
     return `<li class="com${reponse ? " reponse" : ""}${c.orga ? " par-orga" : ""}">${suppr}
@@ -860,7 +860,9 @@
   let minisEnCours = false, minisLances = 0;
   // Fabrique la petite vignette d'une image (on libère la mémoire tout de suite : important sur téléphone)
   async function miniDepuis(blob) {
-    const img = await createImageBitmap(blob);
+    let img;
+    try { img = await createImageBitmap(blob, { resizeWidth: 400, resizeQuality: "low" }); }
+    catch (e) { img = await createImageBitmap(blob); }
     const t = 160, toile = document.createElement("canvas");
     toile.width = toile.height = t;
     const s = Math.min(img.width, img.height);
@@ -876,14 +878,16 @@
   }
   // Rattrapage des anciennes photos : quelques-unes seulement à chaque visite, sans se presser
   async function completerMinis(liste) {
-    if (minisEnCours || !Nuage.organisateur || !liste.length || minisLances >= 3) return;
+    if (minisEnCours || !Nuage.organisateur || !liste.length || minisLances >= 6) return;
     minisEnCours = true; minisLances++;
     let faites = 0;
+    const calme = () => vis.hidden && !($("fiche") && $("fiche").classList.contains("ouverte"));
     try {
       await new Promise((ok) => setTimeout(ok, 4000));
-      for (const p of liste.slice(0, 8)) {
+      for (const p of liste.slice(0, 60)) {
+        while (!calme()) await new Promise((ok) => setTimeout(ok, 2000)); // on ne travaille pas pendant que tu regardes l'album
         try { await Nuage.envoyerMini(p.id, await fabriquerMini(p.id)); p.mini = true; faites++; } catch (e) {}
-        await new Promise((ok) => setTimeout(ok, 700));
+        await new Promise((ok) => setTimeout(ok, 500));
       }
     } finally { minisEnCours = false; }
     if (faites && window.rafraichirPhotosCarte) window.rafraichirPhotosCarte();

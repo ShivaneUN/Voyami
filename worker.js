@@ -284,7 +284,7 @@ async function api(requete, env, url) {
         if (url.searchParams.get("mini") && !p.mini) return new Response("Pas de vignette", { status: 404 }); // jamais la grande photo à la place
         const bin = atob(url.searchParams.get("mini") ? p.mini : p.image), octets = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) octets[i] = bin.charCodeAt(i);
-        return new Response(octets, { headers: { "content-type": "image/jpeg", "cache-control": p.privee ? "private, max-age=3600" : "public, max-age=86400" } });
+        return new Response(octets, { headers: { "content-type": "image/jpeg", "cache-control": "no-store" } });
       }
       if (!orga) return erreur("Réservé à l'organisateur", 401);
       if (methode === "PATCH") {
