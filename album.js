@@ -608,6 +608,7 @@
     if (vis.hidden) return;
     fermerFeuille();
     vis.hidden = true;
+    if (vMap) { vMap.remove(); vMap = null; vMarq = null; } // on libère la mémoire de la petite carte
     document.body.classList.remove("vis-ouverte");
     if (visDernierFocus && document.contains(visDernierFocus)) visDernierFocus.focus({ preventScroll: true });
   }
@@ -756,11 +757,11 @@
     const bloc = $("visMini");
     const e = enAttente || {};
     const lat = p.lat != null ? p.lat : e.lat, lng = p.lng != null ? p.lng : e.lng;
-    if (typeof L === "undefined" || lat == null || lng == null) { bloc.hidden = true; return; }
+    if ((window.SANS || []).includes("visionneuse") || typeof L === "undefined" || lat == null || lng == null) { bloc.hidden = true; return; }
     bloc.hidden = false;
     if (!vMap) {
       vMap = L.map("visMiniCarte", { zoomControl: false, attributionControl: false, doubleClickZoom: true, touchZoom: true });
-      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18 }).addTo(vMap);
+      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 16, keepBuffer: 0, updateWhenZooming: false, updateWhenIdle: true, detectRetina: false }).addTo(vMap);
     }
     const icone = L.divIcon({ className: "", iconSize: [32, 32], iconAnchor: [16, 16],
       html: `<div class="pin-photo${p.lat == null ? " approx" : ""}">${p.mini ? `<img src="${esc(Nuage.urlMini(p.id))}" alt="">` : ""}</div>` });
@@ -817,6 +818,7 @@
   function lireVu() { try { return JSON.parse(localStorage.getItem(CLE_VU())); } catch (e) { return null; } }
   function garderVu() { try { localStorage.setItem(CLE_VU(), JSON.stringify(vu)); } catch (e) {} }
   async function chargerNouveautes() {
+    if ((window.SANS || []).includes("nouveau")) return false;
     try { serveur = await Nuage.nouveautes(SLUG_VOYAGE); } catch (e) { return false; }
     vu = lireVu();
     // Première visite : tout ce qui existe déjà compte comme vu, seules les nouveautés suivantes s'afficheront
@@ -922,7 +924,7 @@
   // ---------- Lancement ----------
   try { $("comNom").value = localStorage.getItem(CLE_NOM) || ""; } catch (e) {}
   Nuage.pret.then((ok) => {
-    if (!ok) return;
+    if (!ok || (window.SANS || []).includes("photos")) return;
     pret = true;
     majOrganisateur();
     if (window.rafraichirPhotosCarte) window.rafraichirPhotosCarte();

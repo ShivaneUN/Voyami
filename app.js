@@ -377,20 +377,27 @@ function dessinerBudget() {
 // ---------- La carte ----------
 let carte = null, calque = null, fondPlan = null, fondSatellite = null;
 const marqueurs = [];
+// Outil de diagnostic : voyami.juvana.cc/?sans=carte (ou photos, satellite, nouveau, visionneuse) coupe une partie du site
+const SANS = (new URLSearchParams(location.search).get("sans") || "").split(",");
+window.SANS = SANS;
 function creerCarte() {
+  if (SANS.includes("carte")) return;
   if (typeof L === "undefined" || carte) return; // la carte n'a pas pu charger
   carte = L.map("map", { zoomControl: !estTelephone() });
   // Deux fonds de carte : le plan (OpenStreetMap) et le satellite (Esri)
   fondPlan = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    maxZoom: 18, keepBuffer: 1, updateWhenZooming: false, detectRetina: false, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
   });
   fondSatellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
-    maxZoom: 18, attribution: "Imagerie &copy; Esri, Maxar, Earthstar Geographics"
+    maxZoom: 17, keepBuffer: 1, updateWhenZooming: false, updateWhenIdle: true, detectRetina: false, attribution: "Imagerie &copy; Esri, Maxar, Earthstar Geographics"
   });
   // Le satellite est le fond par défaut
-  fondSatellite.addTo(carte);
-  $("fondBascule").textContent = "Plan";
-  $("fondBascule").setAttribute("aria-pressed", "true");
+  if (SANS.includes("satellite")) fondPlan.addTo(carte);
+  else {
+    fondSatellite.addTo(carte);
+    $("fondBascule").textContent = "Plan";
+    $("fondBascule").setAttribute("aria-pressed", "true");
+  }
   $("fondBascule").addEventListener("click", () => {
     const sat = carte.hasLayer(fondSatellite);
     if (sat) { carte.removeLayer(fondSatellite); carte.addLayer(fondPlan); }
@@ -442,35 +449,74 @@ function texteLieu(p, e) {
   if (!l) return e.nom;
   return [l.ville, l.pays].filter(Boolean).join(", ") || e.nom;
 }
+// Les photos sont dessinées petit à petit : seulement celles qui sont à l'écran (les plus proches du centre d'abord), par petits paquets
+const MAX_PHOTOS_CARTE = 30;
+let majPhotosMinuteur = 0, lotMinuteur = 0, etiquettesFixes = true;
+function positionPhoto(p) {
+  const e = VOYAGE.etapes[p.etapeIndex];
+  if (!e) return null;
+  const lat = p.lat != null ? p.lat : e.lat, lng = p.lng != null ? p.lng : e.lng;
+  return lat == null || lng == null ? null : { lat, lng, e };
+}
+function creerMarqueurPhoto(p, pos, fixe) {
+  const e = pos.e;
+  const icone = L.divIcon({
+    className: "",
+    html: `<div class="pin-photo${p.approx ? " approx" : ""}" title="${esc(e.nom)}">${p.mini ? `<img src="${esc(Nuage.urlMini(p.id))}" alt="" loading="lazy">` : ""}<b>${p.etapeIndex + 1}</b></div>`,
+    iconSize: [32, 32], iconAnchor: [16, 16]
+  });
+  const m = L.marker([pos.lat, pos.lng], { icon: icone, keyboard: true, title: e.nom + (p.approx ? " (position de l'étape)" : "") });
+  m.bindTooltip(texteLieu(p, e), { permanent: fixe, direction: "right", offset: [14, 0], className: "pin-nom" });
+  m.on("click", () => ouvrirPhotoCarte(p));
+  m.addTo(calquePhotos);
+  marqueursPhotos[p.id] = m;
+  // Cherche la ville si elle n'est pas encore connue, puis met à jour l'étiquette
+  if (!p.approx && p.lat != null && !lieuxCache[cleLieu(p.lat, p.lng)]) {
+    chercherLieu(p.lat, p.lng).then((l) => { if (l) m.setTooltipContent(texteLieu(p, e)); });
+  }
+  return m;
+}
+function majPhotosVisibles() {
+  if (!carte || !VOYAGE) return;
+  if (!carte._loaded) { carte.once("load", majPhotosVisibles); return; } // la carte n'a pas encore sa position de départ
+  if (!calquePhotos) calquePhotos = L.layerGroup().addTo(carte);
+  clearTimeout(lotMinuteur);
+  const zone = carte.getBounds().pad(0.15), centre = carte.getCenter();
+  const candidates = [];
+  photosCarte.forEach((p) => {
+    const pos = positionPhoto(p);
+    if (!pos || !zone.contains([pos.lat, pos.lng])) return;
+    candidates.push({ p, pos, d: centre.distanceTo([pos.lat, pos.lng]) });
+  });
+  candidates.sort((x, y) => x.d - y.d);
+  const gardees = candidates.slice(0, MAX_PHOTOS_CARTE);
+  // Les noms restent affichés s'il y a peu de photos à l'écran ; sinon ils apparaissent au toucher
+  const fixes = gardees.length <= 12;
+  if (fixes !== etiquettesFixes) { calquePhotos.clearLayers(); Object.keys(marqueursPhotos).forEach((k) => delete marqueursPhotos[k]); etiquettesFixes = fixes; }
+  const voulues = new Set(gardees.map((x) => x.p.id));
+  Object.keys(marqueursPhotos).forEach((id) => { if (!voulues.has(id)) { calquePhotos.removeLayer(marqueursPhotos[id]); delete marqueursPhotos[id]; } });
+  const aAjouter = gardees.filter((x) => !marqueursPhotos[x.p.id]);
+  (function lot() {
+    aAjouter.splice(0, 6).forEach((x) => { if (!marqueursPhotos[x.p.id]) creerMarqueurPhoto(x.p, x.pos, etiquettesFixes); });
+    if (aAjouter.length) lotMinuteur = setTimeout(lot, 40);
+  })();
+}
 function dessinerPhotosCarte() {
   if (!carte) return;
   if (!calquePhotos) calquePhotos = L.layerGroup().addTo(carte);
   calquePhotos.clearLayers();
   Object.keys(marqueursPhotos).forEach((k) => delete marqueursPhotos[k]);
-  photosCarte.forEach((p) => {
-    const e = VOYAGE.etapes[p.etapeIndex];
-    if (!e) return;
-    const lat = p.lat != null ? p.lat : e.lat, lng = p.lng != null ? p.lng : e.lng;
-    if (lat == null || lng == null) return;
-    const icone = L.divIcon({
-      className: "",
-      html: `<div class="pin-photo${p.approx ? " approx" : ""}" title="${esc(e.nom)}">${p.mini ? `<img src="${esc(Nuage.urlMini(p.id))}" alt="" loading="lazy">` : ""}<b>${p.etapeIndex + 1}</b></div>`,
-      iconSize: [32, 32], iconAnchor: [16, 16]
-    });
-    const m = L.marker([lat, lng], { icon: icone, keyboard: true, title: e.nom + (p.approx ? " (position de l'étape)" : "") }).addTo(calquePhotos);
-    m.bindTooltip(texteLieu(p, e), { permanent: true, direction: "right", offset: [14, 0], className: "pin-nom" });
-    m.on("click", () => ouvrirPhotoCarte(p));
-    marqueursPhotos[p.id] = m;
-    // Cherche la ville si elle n'est pas encore connue, puis met à jour l'étiquette
-    if (!p.approx && p.lat != null && !lieuxCache[cleLieu(p.lat, p.lng)]) {
-      chercherLieu(p.lat, p.lng).then((l) => { if (l) m.setTooltipContent(texteLieu(p, e)); });
-    }
-  });
+  majPhotosVisibles();
+  if (!carte._photosEcoute) {
+    carte._photosEcoute = true;
+    carte.on("moveend", () => { clearTimeout(majPhotosMinuteur); majPhotosMinuteur = setTimeout(majPhotosVisibles, 200); });
+  }
 }
 function ouvrirPhotoCarte(p) {
   const e = VOYAGE.etapes[p.etapeIndex];
-  const m = marqueursPhotos[p.id];
-  if (!e || !m) return;
+  const pos = positionPhoto(p);
+  if (!e || !pos) return;
+  const m = marqueursPhotos[p.id] || creerMarqueurPhoto(p, pos, false);
   const jour = p.jour ? p.jour.slice(8) + "/" + p.jour.slice(5, 7) : "sans jour";
   const html = `<div class="pin-fiche"><div class="pin-apercu"><img src="${esc(Nuage.urlPhoto(p.id))}" alt=""><div><strong>${esc(texteLieu(p, e))}</strong><span>${esc(e.nom)} · ${esc(jour)}${p.approx ? " · position de l'étape" : ""}</span></div></div><button type="button" class="pin-fiche-bouton" data-voir-photo="${esc(p.id)}" data-etape="${p.etapeIndex}">Voir dans l'album</button></div>`;
   m.bindPopup(html).openPopup();
@@ -492,10 +538,10 @@ window.rafraichirPhotosCarte = async function () {
 window.montrerPhotoSurCarte = function (id, etape) {
   fermerFiche();
   if (!carte) return;
-  const m = marqueursPhotos[id];
   const p = photosCarte.find((x) => x.id === id);
-  if (m && p) {
-    carte.flyTo(m.getLatLng(), Math.max(carte.getZoom(), 13), { duration: 0.6 });
+  const pos = p && positionPhoto(p);
+  if (pos) {
+    carte.flyTo([pos.lat, pos.lng], Math.max(carte.getZoom(), 13), { duration: 0.6 });
     setTimeout(() => ouvrirPhotoCarte(p), 650);
   } else if (etape && etape.lat != null) carte.flyTo([etape.lat, etape.lng], 12);
 };
