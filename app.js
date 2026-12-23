@@ -256,6 +256,12 @@ function dessinerResume() {
     nuits + " nuits · " + VOYAGE.etapes.length + " étape" + (VOYAGE.etapes.length > 1 ? "s" : "");
 }
 
+// Petits chiffres « nouveau » : photos, puis commentaires
+function pastillesEtape(i) {
+  const n = window.nouveauxEtape ? window.nouveauxEtape(i) : null;
+  if (!n || (!n.photos && !n.commentaires)) return "";
+  return `<span class="etape-nouveau">${n.photos ? `<span class="pastille-n" title="Nouvelles photos" aria-label="${n.photos} nouvelle(s) photo(s)">▣ ${n.photos}</span>` : ""}${n.commentaires ? `<span class="pastille-n" title="Nouveaux commentaires" aria-label="${n.commentaires} nouveau(x) commentaire(s)">💬 ${n.commentaires}</span>` : ""}</span>`;
+}
 function dessinerListe() {
   const d = datesEtapes(VOYAGE);
   $("liste").innerHTML = VOYAGE.etapes.map((e, i) => `
@@ -264,6 +270,7 @@ function dessinerListe() {
         <span class="pastille">${i + 1}</span>
         <span class="etape-nom">${esc(e.nom)}</span>
         <span class="etape-dates">${dateCourte(d[i].debut, d[i].fin)} · ${e.nuits} n.</span>
+        ${pastillesEtape(i)}
       </button>
       <div class="etape-plus">
         <span>${esc(e.resume)}</span>
@@ -376,10 +383,14 @@ function creerCarte() {
   // Deux fonds de carte : le plan (OpenStreetMap) et le satellite (Esri)
   fondPlan = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-  }).addTo(carte);
+  });
   fondSatellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
     maxZoom: 18, attribution: "Imagerie &copy; Esri, Maxar, Earthstar Geographics"
   });
+  // Le satellite est le fond par défaut
+  fondSatellite.addTo(carte);
+  $("fondBascule").textContent = "Plan";
+  $("fondBascule").setAttribute("aria-pressed", "true");
   $("fondBascule").addEventListener("click", () => {
     const sat = carte.hasLayer(fondSatellite);
     if (sat) { carte.removeLayer(fondSatellite); carte.addLayer(fondPlan); }
@@ -443,8 +454,8 @@ function dessinerPhotosCarte() {
     if (lat == null || lng == null) return;
     const icone = L.divIcon({
       className: "",
-      html: `<div class="pin-photo${p.approx ? " approx" : ""}" title="${esc(e.nom)}">▣</div>`,
-      iconSize: [26, 26], iconAnchor: [13, 13]
+      html: `<div class="pin-photo${p.approx ? " approx" : ""}" title="${esc(e.nom)}"><img src="${esc(Nuage.urlMini(p.id))}" alt="" loading="lazy"><b>${p.etapeIndex + 1}</b></div>`,
+      iconSize: [32, 32], iconAnchor: [16, 16]
     });
     const m = L.marker([lat, lng], { icon: icone, keyboard: true, title: e.nom + (p.approx ? " (position de l'étape)" : "") }).addTo(calquePhotos);
     m.bindTooltip(texteLieu(p, e), { permanent: true, direction: "right", offset: [14, 0], className: "pin-nom" });
@@ -580,7 +591,7 @@ document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && docume
 
 $("onglets").addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-onglet]");
-  if (b) montrerOnglet(b.dataset.onglet);
+  if (b) { montrerOnglet(b.dataset.onglet); if (window.marquerVu) window.marquerVu(choisie, b.dataset.onglet); }
 });
 
 // Redessine tout le mode lecture (appelé aussi après une modification)

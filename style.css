@@ -632,7 +632,9 @@ body.vis-ouverte { overflow: hidden; }
 .vis-pos-aide { margin: 8px 0 0; font-size: 12px; color: var(--texte-doux); }
 
 /* ---------- Carte : photos, placement ---------- */
-.pin-photo { width: 26px; height: 26px; border-radius: 50%; background: var(--orange); border: 2px solid #fff; color: #fff; font: 700 12px var(--police); display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.3); }
+.pin-photo { position: relative; width: 32px; height: 32px; border-radius: 50%; background: var(--orange); border: 2px solid #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.4); }
+.pin-photo img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.pin-photo b { position: absolute; right: -6px; top: -6px; min-width: 16px; height: 16px; padding: 0 3px; box-sizing: border-box; border-radius: 8px; background: var(--orange); color: #fff; border: 1.5px solid #fff; font: 700 10px/13px var(--police); text-align: center; }
 .pin-photo.approx { opacity: 0.6; border-style: dashed; }
 .pin-fiche { display: flex; flex-direction: column; gap: 4px; min-width: 150px; font: 13px var(--police); color: var(--texte); }
 .pin-fiche span { font-size: 12px; color: var(--texte-doux); }
@@ -702,3 +704,32 @@ body.vis-ouverte { overflow: hidden; }
 
 .carte-fond { position: absolute; left: 10px; top: 10px; z-index: 500; min-height: 36px; padding: 0 14px; border: 0; border-radius: 980px; background: #fff; color: var(--brun); font: 600 13px var(--police); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); }
 body.carte-grande .carte-fond { top: auto; bottom: calc(70px + env(safe-area-inset-bottom)); }
+
+/* ---------- Photo en grand : carte, légende, J'aime, commentaires ---------- */
+.vis-mini { position: relative; flex-shrink: 0; background: #222; transition: height 0.25s ease; overflow: hidden; }
+.vis-mini.etat-0 { height: 22px; }
+.vis-mini.etat-1 { height: 22vh; }
+.vis-mini.etat-2 { height: 48vh; }
+.vis-mini.etat-0 .vis-mini-carte { display: none; }
+.vis-mini-carte { position: absolute; inset: 0 0 22px 0; }
+.vis-poignee { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; border: 0; background: rgba(17, 17, 17, 0.85); cursor: grab; touch-action: none; display: flex; align-items: center; justify-content: center; z-index: 500; }
+.vis-poignee span { width: 40px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.6); }
+.vis-legende-bloc { flex-shrink: 0; padding: 6px 16px 0; text-align: center; }
+.vis-legende { margin: 0; font-size: 15px; color: #f1f1f1; min-height: 0; }
+.vis-legende:empty { display: none; }
+.vis-legende-saisie { width: 100%; max-width: 420px; box-sizing: border-box; height: 38px; border-radius: 980px; border: 0; padding: 0 14px; background: #2a2a2a; color: #fff; font: 14px var(--police); text-align: center; }
+.vis-actions { display: flex; justify-content: center; gap: 14px; padding: 6px 12px; flex-shrink: 0; }
+.vis-action { display: inline-flex; align-items: center; gap: 7px; height: 44px; min-width: 76px; padding: 0 16px; border: 0; border-radius: 980px; background: rgba(255, 255, 255, 0.14); color: #fff; font: 600 15px var(--police); cursor: pointer; justify-content: center; }
+.vis-action[aria-pressed="true"] { color: #ff6b81; }
+.vis-action[aria-pressed="true"] svg path { fill: currentColor; }
+.vis-feuille { position: absolute; left: 0; right: 0; bottom: 0; height: 58%; z-index: 20; background: #fffdf9; color: var(--texte); border-radius: 20px 20px 0 0; display: flex; flex-direction: column; box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.4); }
+.vis-feuille-poignee { height: 26px; flex-shrink: 0; border: 0; background: none; cursor: grab; touch-action: none; display: flex; align-items: center; justify-content: center; }
+.vis-feuille-poignee span { width: 44px; height: 5px; border-radius: 3px; background: #d9cdbb; }
+.vis-feuille-titre { display: flex; justify-content: space-between; align-items: center; padding: 0 16px 6px; color: var(--brun); }
+.vis-feuille-x { width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--beige); font-size: 22px; line-height: 1; color: var(--brun); cursor: pointer; }
+.vis-feuille-corps { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px calc(14px + env(safe-area-inset-bottom)); }
+.vis-feuille[hidden] { display: none; }
+/* Pastilles « nouveau » : juste un chiffre */
+.pastille-n { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: var(--orange); color: #fff; font: 700 11px/1 var(--police); box-sizing: border-box; }
+.onglets button[aria-selected="true"] .pastille-n { background: #fff; color: var(--brun); }
+.etape-nouveau { margin-left: auto; display: inline-flex; gap: 4px; }

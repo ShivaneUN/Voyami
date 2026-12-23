@@ -23,6 +23,7 @@
   let joursEtape = [];    // les jours de l'étape : [{ cle: "2026-12-07", date }]
   let filtreJour = "tous"; // pastille choisie dans l'album
   let reponseA = null;    // commentaire auquel on répond : { id, nom }
+  let nbComs = 0;         // nombre de commentaires de l'étape
 
   // ---------- Outils ----------
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -343,6 +344,7 @@
     $("albumEtat").textContent = faites ? faites + " photo" + (faites > 1 ? "s ajoutées" : " ajoutée") : "";
     if (!ratees) fermerEnvoi(); else { ok.disabled = false; ok.textContent = "Fermer"; envoi.photos = []; envoi.tous = []; }
     if (cle === etapeCle) { photos = triPhotos(await chargerPhotos(cle)); dessinerPhotos(); }
+    marquerVu(cle, "photos");
     if (window.rafraichirPhotosCarte) window.rafraichirPhotosCarte();
   }
   function fermerEnvoi() {
@@ -378,6 +380,8 @@
     const ul = $("coms");
     if (!coms) { ul.innerHTML = `<li class="vide">Impossible de charger les commentaires.</li>`; return; }
     $("comTitre").textContent = "Commentaires" + (coms.length ? " · " + coms.length : "");
+    nbComs = coms.length;
+    if (!vis.hidden) visBoutons();
     const mes = lireMesComs();
     const racines = coms.filter((c) => !c.parent_id);
     if (reponseA && !racines.some((c) => c.id === reponseA.id)) { reponseA = null; dessinerReponseA(); }
@@ -420,7 +424,8 @@
     epinglee = null;
     reponseA = null; dessinerReponseA();
     dessinerPhotos();
-    rafraichirComs();
+    await rafraichirComs();
+    marquerVu(etapeCle, "commentaires");
   }
   async function supprimerCom(id) {
     const mes = lireMesComs();
@@ -456,6 +461,11 @@
     photos = triPhotos(p);
     dessinerPhotos();
     dessinerComs(coms);
+    if (!serveur) await chargerNouveautes();
+    if (t !== tour) return;
+    // Sur ordinateur, album et commentaires sont déjà sous les yeux : ils comptent comme vus
+    if (typeof estTelephone === "function" && !estTelephone()) { await marquerVu(etapeCle, "photos"); await marquerVu(etapeCle, "commentaires"); }
+    majPastilles();
   }
   window.dessinerAlbum = function (etape) { enAttente = etape; if (pret) afficherEtape(etape); };
 
@@ -543,6 +553,12 @@
     const plusieurs = photos.length > 1;
     $("visCarte").hidden = false;
     $("visPosOrga").hidden = !Nuage.organisateur;
+    $("visLegende").textContent = p.legende || "";
+    $("visLegendeIn").hidden = !Nuage.organisateur;
+    $("visLegendeIn").value = p.legende || "";
+    visBoutons();
+    visCarteDessiner(p);
+    marquerVu(etapeCle, "photos");
     if (Nuage.organisateur) {
       $("visPosEtat").textContent = p.lat != null ? "Placée sur la carte" : "Pas encore placée : elle apparaît au point de l'étape";
       $("visPosAide").hidden = true;
@@ -581,6 +597,7 @@
   }
   function fermerVisionneuse() {
     if (vis.hidden) return;
+    fermerFeuille();
     vis.hidden = true;
     document.body.classList.remove("vis-ouverte");
     if (visDernierFocus && document.contains(visDernierFocus)) visDernierFocus.focus({ preventScroll: true });
@@ -612,11 +629,11 @@
     if (!p || p.privee) return;
     epinglee = epinglee === p.id ? null : p.id;
     dessinerPhotos();
-    if (epinglee) { fermerVisionneuse(); $("comTexte").focus(); } else visDessiner();
+    if (epinglee) { ouvrirFeuille(); $("comTexte").focus(); } else visDessiner();
   });
   document.addEventListener("keydown", (ev) => {
     if (vis.hidden) return;
-    if (ev.key === "Escape") { ev.preventDefault(); fermerVisionneuse(); }
+    if (ev.key === "Escape") { ev.preventDefault(); if (!$("visFeuille").hidden) fermerFeuille(); else fermerVisionneuse(); }
     else if (ev.key === "ArrowLeft") { ev.preventDefault(); aller(-1); }
     else if (ev.key === "ArrowRight") { ev.preventDefault(); aller(1); }
     else if (ev.key === "Tab") { // on reste dans la fenêtre
@@ -687,6 +704,169 @@
     fermerVisionneuse();
     window.carteEnPlacement(true, p);
   });
+
+  // ---------- Photo en grand : J'aime, légende, carte, commentaires ----------
+  function visBoutons() {
+    const p = photos[visIndex];
+    if (!p) return;
+    $("visAime").setAttribute("aria-pressed", String(!!p.aime));
+    $("visAimeN").textContent = p.likes || 0;
+    $("visComN").textContent = nbComs;
+    $("visFeuilleTitre").textContent = "Commentaires" + (nbComs ? " · " + nbComs : "");
+  }
+  $("visAime").addEventListener("click", async () => {
+    const p = photos[visIndex];
+    if (!p) return;
+    const avant = { aime: !!p.aime, likes: p.likes || 0 };
+    p.aime = !avant.aime; p.likes = Math.max(0, avant.likes + (p.aime ? 1 : -1));
+    visBoutons();
+    try { const r = await Nuage.aimerPhoto(p.id); p.aime = r.active; p.likes = r.likes; }
+    catch (e) { p.aime = avant.aime; p.likes = avant.likes; }
+    visBoutons();
+  });
+  async function enregistrerLegende() {
+    const p = photos[visIndex];
+    if (!p || !Nuage.organisateur) return;
+    const t = $("visLegendeIn").value.trim().slice(0, 140);
+    if (t === (p.legende || "")) return;
+    try { await Nuage.changerLegende(p.id, t); p.legende = t; } catch (e) { return; }
+    $("visLegende").textContent = t;
+  }
+  $("visLegendeIn").addEventListener("change", enregistrerLegende);
+  $("visLegendeIn").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); ev.target.blur(); } });
+
+  // La carte au-dessus de la photo : 0 = cachée, 1 = normale, 2 = grande. Le zoom aux doigts est celui de Leaflet.
+  let vMap = null, vMarq = null, vEtat = 1;
+  function visEtatCarte(n) {
+    vEtat = Math.max(0, Math.min(2, n));
+    const b = $("visMini");
+    b.className = "vis-mini etat-" + vEtat;
+    if (vMap) setTimeout(() => { vMap.invalidateSize(); if (vMarq) vMap.panTo(vMarq.getLatLng(), { animate: false }); }, 280);
+  }
+  function visCarteDessiner(p) {
+    const bloc = $("visMini");
+    const e = enAttente || {};
+    const lat = p.lat != null ? p.lat : e.lat, lng = p.lng != null ? p.lng : e.lng;
+    if (typeof L === "undefined" || lat == null || lng == null) { bloc.hidden = true; return; }
+    bloc.hidden = false;
+    if (!vMap) {
+      vMap = L.map("visMiniCarte", { zoomControl: false, attributionControl: false, doubleClickZoom: true, touchZoom: true });
+      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18 }).addTo(vMap);
+    }
+    const icone = L.divIcon({ className: "", iconSize: [32, 32], iconAnchor: [16, 16],
+      html: `<div class="pin-photo${p.lat == null ? " approx" : ""}"><img src="${esc(Nuage.urlMini(p.id))}" alt=""></div>` });
+    if (vMarq) vMarq.remove();
+    vMarq = L.marker([lat, lng], { icon: icone, interactive: false }).addTo(vMap);
+    vMap.setView([lat, lng], p.lat != null ? 14 : 11, { animate: false });
+    setTimeout(() => vMap.invalidateSize(), 50);
+  }
+  // Un seul geste sur la poignée : glisser vers le bas agrandit, vers le haut cache ; un toucher alterne normal / grand
+  (function () {
+    const po = $("visPoignee");
+    let y0 = null;
+    po.addEventListener("pointerdown", (ev) => { y0 = ev.clientY; try { po.setPointerCapture(ev.pointerId); } catch (e) {} });
+    po.addEventListener("pointerup", (ev) => {
+      if (y0 === null) return;
+      const dy = ev.clientY - y0; y0 = null;
+      if (Math.abs(dy) < 12) visEtatCarte(vEtat === 1 ? 2 : 1);
+      else visEtatCarte(vEtat + (dy > 0 ? 1 : -1));
+    });
+    po.addEventListener("pointercancel", () => { y0 = null; });
+    po.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowDown") { ev.preventDefault(); visEtatCarte(vEtat + 1); }
+      else if (ev.key === "ArrowUp") { ev.preventDefault(); visEtatCarte(vEtat - 1); }
+    });
+  })();
+
+  // Les commentaires s'ouvrent par-dessus la photo : ce sont les mêmes que dans l'onglet (mêmes éléments, déplacés)
+  function ouvrirFeuille() {
+    const corps = $("visFeuilleCorps");
+    if (!corps.contains($("coms"))) { corps.appendChild($("coms")); corps.appendChild($("comForm")); }
+    $("visFeuille").hidden = false;
+    marquerVu(etapeCle, "commentaires");
+    visBoutons();
+  }
+  function fermerFeuille() {
+    if ($("visFeuille").hidden) return;
+    $("visFeuille").hidden = true;
+    const pan = $("panneauCom");
+    if (!pan.contains($("coms"))) { pan.appendChild($("coms")); pan.appendChild($("comForm")); }
+  }
+  $("visComBtn").addEventListener("click", () => { if ($("visFeuille").hidden) ouvrirFeuille(); else fermerFeuille(); });
+  $("visFeuilleX").addEventListener("click", fermerFeuille);
+  (function () {
+    const po = $("visFeuillePoignee");
+    let y0 = null;
+    po.addEventListener("pointerdown", (ev) => { y0 = ev.clientY; try { po.setPointerCapture(ev.pointerId); } catch (e) {} });
+    po.addEventListener("pointerup", (ev) => { if (y0 === null) return; const dy = ev.clientY - y0; y0 = null; if (dy > 30 || Math.abs(dy) < 8) fermerFeuille(); });
+    po.addEventListener("pointercancel", () => { y0 = null; });
+  })();
+
+  // ---------- Pastilles « nouveau » : un chiffre pour les photos, un pour les commentaires ----------
+  const CLE_VU = () => "voyamiVu_" + SLUG_VOYAGE;
+  let vu = null, serveur = null;
+  function lireVu() { try { return JSON.parse(localStorage.getItem(CLE_VU())); } catch (e) { return null; } }
+  function garderVu() { try { localStorage.setItem(CLE_VU(), JSON.stringify(vu)); } catch (e) {} }
+  async function chargerNouveautes() {
+    try { serveur = await Nuage.nouveautes(SLUG_VOYAGE); } catch (e) { return false; }
+    vu = lireVu();
+    // Première visite : tout ce qui existe déjà compte comme vu, seules les nouveautés suivantes s'afficheront
+    if (!vu) { vu = { photos: JSON.parse(JSON.stringify(serveur.photos)), commentaires: JSON.parse(JSON.stringify(serveur.commentaires)) }; garderVu(); }
+    return true;
+  }
+  function nbNouveaux(cle) {
+    if (!serveur || !vu) return { photos: 0, commentaires: 0 };
+    const cmp = (genre) => { const deja = new Set((vu[genre] || {})[cle] || []); return ((serveur[genre] || {})[cle] || []).filter((id) => !deja.has(id)).length; };
+    return { photos: cmp("photos"), commentaires: cmp("commentaires") };
+  }
+  window.nouveauxEtape = (i) => {
+    if (typeof VOYAGE === "undefined" || !VOYAGE || !VOYAGE.etapes[i]) return { photos: 0, commentaires: 0 };
+    return nbNouveaux(cleEtape(VOYAGE.etapes[i].nom));
+  };
+  function majPastilles() {
+    const cle = etapeCle, n = nbNouveaux(cle);
+    [["album", n.photos], ["com", n.commentaires]].forEach(([onglet, nb]) => {
+      const b = document.querySelector('#onglets [data-onglet="' + onglet + '"]');
+      if (!b) return;
+      const ancien = b.querySelector(".pastille-n"); if (ancien) ancien.remove();
+      if (nb > 0) { const s = document.createElement("span"); s.className = "pastille-n"; s.textContent = nb; s.setAttribute("aria-label", nb + " nouveau" + (nb > 1 ? "x" : "")); b.appendChild(s); }
+    });
+    if (typeof dessinerListe === "function" && typeof VOYAGE !== "undefined" && VOYAGE) dessinerListe();
+  }
+  // « genre » : "photos" ou "commentaires". On met à jour les listes du serveur, puis on note tout comme vu.
+  async function marquerVu(cle, genre) {
+    if (!cle) return;
+    if (!serveur) { if (!(await chargerNouveautes())) return; }
+    const avant = nbNouveaux(cle)[genre];
+    try { serveur = await Nuage.nouveautes(SLUG_VOYAGE); } catch (e) {}
+    if (!vu) return;
+    vu[genre] = vu[genre] || {};
+    vu[genre][cle] = ((serveur[genre] || {})[cle] || []).slice();
+    garderVu();
+    if (avant) majPastilles(); else if (genre) majPastilles();
+  }
+  window.marquerVu = (i, genre) => { if (typeof VOYAGE !== "undefined" && VOYAGE && VOYAGE.etapes[i]) marquerVu(cleEtape(VOYAGE.etapes[i].nom), genre === "album" ? "photos" : "commentaires"); };
+
+  // ---------- Petites vignettes pour la carte (créées par l'organisateur, une fois par photo) ----------
+  let minisEnCours = false;
+  async function fabriquerMini(id) {
+    const rep = await fetch(Nuage.urlPhoto(id), { credentials: "same-origin" });
+    const img = await createImageBitmap(await rep.blob());
+    const t = 96, toile = document.createElement("canvas");
+    toile.width = toile.height = t;
+    const s = Math.min(img.width, img.height);
+    toile.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, t, t);
+    return toile.toDataURL("image/jpeg", 0.7).split(",")[1];
+  }
+  async function completerMinis(liste) {
+    if (minisEnCours || !Nuage.organisateur || !liste.length) return;
+    minisEnCours = true;
+    try {
+      for (const p of liste) { try { await Nuage.envoyerMini(p.id, await fabriquerMini(p.id)); p.mini = true; } catch (e) {} }
+    } finally { minisEnCours = false; }
+    if (window.rafraichirPhotosCarte && liste.some((p) => p.mini)) window.rafraichirPhotosCarte(true);
+  }
+
   // Appelé par app.js quand l'organisateur touche la carte pendant un placement
   window.placementPhoto = {
     actif: () => !!placementObj,
@@ -701,8 +881,9 @@
     for (let i = 0; i < VOYAGE.etapes.length; i++) {
       const e = VOYAGE.etapes[i];
       const liste = await chargerPhotos(cleEtape(e.nom));
-      liste.forEach((p) => res.push({ id: p.id, jour: p.jour || null, lat: p.lat, lng: p.lng, etapeIndex: i, etapeNom: e.nom, approx: p.lat == null || p.lng == null }));
+      liste.forEach((p) => res.push({ id: p.id, jour: p.jour || null, lat: p.lat, lng: p.lng, mini: !!p.mini, etapeIndex: i, etapeNom: e.nom, approx: p.lat == null || p.lng == null }));
     }
+    if (Nuage.organisateur) completerMinis(res.filter((p) => !p.mini));
     return res;
   };
   // Ouvre l'album d'une étape sur une photo (depuis la carte)

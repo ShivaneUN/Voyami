@@ -66,8 +66,13 @@
     supprimerVoyage: (slug) => appel("voyages/" + encodeURIComponent(slug), { method: "DELETE" }),
 
     // ---------- Photos ----------
-    listerPhotos: (etape) => appel("photos?etape=" + encodeURIComponent(etape)),
+    listerPhotos: (etape) => appel("photos?etape=" + encodeURIComponent(etape), { headers: { "x-jeton": jetonVisiteur() } }),
     urlPhoto: (id) => "/api/photos/" + encodeURIComponent(id),
+    urlMini: (id) => "/api/photos/" + encodeURIComponent(id) + "?mini=1",
+    aimerPhoto: (photo) => appel("likes", { corps: { photo, jeton: jetonVisiteur() } }),
+    changerLegende: (id, legende) => appel("photos/" + encodeURIComponent(id), { method: "PATCH", corps: { legende } }),
+    envoyerMini: (id, mini) => appel("photos/" + encodeURIComponent(id), { method: "PATCH", corps: { mini } }),
+    nouveautes: (slug) => appel("voyages/" + encodeURIComponent(slug) + "/nouveautes"),
     async envoyerPhoto(etape, blob, jour, pos) {
       let adresse = "/api/photos?etape=" + encodeURIComponent(etape);
       if (jour) adresse += "&jour=" + encodeURIComponent(jour);
