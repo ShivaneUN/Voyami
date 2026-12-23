@@ -138,7 +138,7 @@
           </button>` : "";
     return `<div class="photo${on ? " epinglee" : ""}${p.privee ? " privee" : ""}">
           <button type="button" class="photo-btn" data-voir="${esc(p.id)}" aria-label="Voir la photo en grand${on ? " (épinglée à ton commentaire)" : ""}">
-            <img src="${esc(Nuage.urlPhoto(p.id))}" alt="" loading="lazy">${plus ? `<span class="photo-plus">+${plus}</span>` : ""}${p.lat != null ? '<span class="photo-pin" title="Placée sur la carte" aria-label="Placée sur la carte">📍</span>' : ""}${coche}
+            <img src="${esc(p.mini ? Nuage.urlMini(p.id) : Nuage.urlPhoto(p.id))}" alt="" loading="lazy" decoding="async">${plus ? `<span class="photo-plus">+${plus}</span>` : ""}${p.lat != null ? '<span class="photo-pin" title="Placée sur la carte" aria-label="Placée sur la carte">📍</span>' : ""}${coche}
           </button>${outils}
         </div>`;
   }
@@ -232,6 +232,9 @@
   // Réduit la photo (1600 px max, moins de 1 Mo) avant de l'envoyer
   async function reduire(fichier) {
     const img = await createImageBitmap(fichier);
+    try { return await reduireImage(img); } finally { img.close(); }
+  }
+  async function reduireImage(img) {
     let cote = 1600, qualite = 0.82, blob = null;
     for (let essai = 0; essai < 5; essai++) {
       const echelle = Math.min(1, cote / Math.max(img.width, img.height));
@@ -338,7 +341,12 @@
     let faites = 0, ratees = 0;
     for (const p of envoi.photos) {
       ok.textContent = "Envoi " + (faites + ratees + 1) + " sur " + envoi.photos.length + "…";
-      try { await Nuage.envoyerPhoto(cle, await reduire(p.fichier), p.jour, p.pos); faites++; }
+      try {
+        const blob = await reduire(p.fichier);
+        const rep = await Nuage.envoyerPhoto(cle, blob, p.jour, p.pos);
+        faites++;
+        try { await Nuage.envoyerMini(rep.id, await miniDepuis(blob)); } catch (e) {}
+      }
       catch (x) { ratees++; etat.textContent = x.message || "Une photo n'a pas pu être envoyée."; }
     }
     $("albumEtat").textContent = faites ? faites + " photo" + (faites > 1 ? "s ajoutées" : " ajoutée") : "";
@@ -369,7 +377,7 @@
   function unCom(c, mes, reponse) {
     const p = c.photo_id && photos.find((x) => x.id === c.photo_id && !x.privee);
     const suppr = Nuage.organisateur || mes[c.id] ? `<button type="button" class="com-suppr" data-suppr-com="${esc(c.id)}" aria-label="Supprimer ${reponse ? "cette réponse" : "ce commentaire"}"><span>${croix("#b91c1c")}</span></button>` : "";
-    const vignette = p ? `<a class="com-photo" href="${esc(Nuage.urlPhoto(p.id))}" data-voir="${esc(p.id)}" aria-label="Voir la photo épinglée en grand"><img src="${esc(Nuage.urlPhoto(p.id))}" alt="" loading="lazy"></a>` : "";
+    const vignette = p ? `<a class="com-photo" href="${esc(Nuage.urlPhoto(p.id))}" data-voir="${esc(p.id)}" aria-label="Voir la photo épinglée en grand"><img src="${esc(p.mini ? Nuage.urlMini(p.id) : Nuage.urlPhoto(p.id))}" alt="" loading="lazy"></a>` : "";
     const badge = c.orga ? " · organisateur" : "";
     const repondre = reponse ? "" : `<button type="button" class="com-repondre" data-repondre="${esc(c.id)}" data-nom="${esc(c.nom)}">Répondre</button>`;
     return `<li class="com${reponse ? " reponse" : ""}${c.orga ? " par-orga" : ""}">${suppr}
@@ -567,7 +575,7 @@
     $("visSuiv").hidden = !plusieurs;
     $("visVignettes").hidden = !plusieurs;
     $("visVignettes").innerHTML = photos.map((x, k) =>
-      `<button type="button" class="vis-vignette${k === visIndex ? " active" : ""}" data-k="${k}" aria-label="Voir la photo ${k + 1}"${k === visIndex ? ' aria-current="true"' : ""}><img src="${esc(x.mini ? Nuage.urlMini(x.id) : Nuage.urlPhoto(x.id))}" alt="" loading="lazy"></button>`).join("");
+      `<button type="button" class="vis-vignette${k === visIndex ? " active" : ""}" data-k="${k}" aria-label="Voir la photo ${k + 1}"${k === visIndex ? ' aria-current="true"' : ""}>${x.mini ? `<img src="${esc(Nuage.urlMini(x.id))}" alt="" loading="lazy">` : ""}</button>`).join("");
     const active = $("visVignettes").querySelector(".active");
     if (active) active.scrollIntoView({ block: "nearest", inline: "center" });
     // Épingler : pas pour une photo privée
@@ -849,23 +857,36 @@
   window.marquerVu = (i, genre) => { if (typeof VOYAGE !== "undefined" && VOYAGE && VOYAGE.etapes[i]) marquerVu(cleEtape(VOYAGE.etapes[i].nom), genre === "album" ? "photos" : "commentaires"); };
 
   // ---------- Petites vignettes pour la carte (créées par l'organisateur, une fois par photo) ----------
-  let minisEnCours = false;
-  async function fabriquerMini(id) {
-    const rep = await fetch(Nuage.urlPhoto(id), { credentials: "same-origin" });
-    const img = await createImageBitmap(await rep.blob());
-    const t = 96, toile = document.createElement("canvas");
+  let minisEnCours = false, minisLances = 0;
+  // Fabrique la petite vignette d'une image (on libère la mémoire tout de suite : important sur téléphone)
+  async function miniDepuis(blob) {
+    const img = await createImageBitmap(blob);
+    const t = 160, toile = document.createElement("canvas");
     toile.width = toile.height = t;
     const s = Math.min(img.width, img.height);
     toile.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, t, t);
-    return toile.toDataURL("image/jpeg", 0.7).split(",")[1];
+    img.close();
+    const res = toile.toDataURL("image/jpeg", 0.7).split(",")[1];
+    toile.width = toile.height = 0;
+    return res;
   }
+  async function fabriquerMini(id) {
+    const rep = await fetch(Nuage.urlPhoto(id), { credentials: "same-origin" });
+    return miniDepuis(await rep.blob());
+  }
+  // Rattrapage des anciennes photos : quelques-unes seulement à chaque visite, sans se presser
   async function completerMinis(liste) {
-    if (minisEnCours || !Nuage.organisateur || !liste.length) return;
-    minisEnCours = true;
+    if (minisEnCours || !Nuage.organisateur || !liste.length || minisLances >= 3) return;
+    minisEnCours = true; minisLances++;
+    let faites = 0;
     try {
-      for (const p of liste) { try { await Nuage.envoyerMini(p.id, await fabriquerMini(p.id)); p.mini = true; } catch (e) {} }
+      await new Promise((ok) => setTimeout(ok, 4000));
+      for (const p of liste.slice(0, 8)) {
+        try { await Nuage.envoyerMini(p.id, await fabriquerMini(p.id)); p.mini = true; faites++; } catch (e) {}
+        await new Promise((ok) => setTimeout(ok, 700));
+      }
     } finally { minisEnCours = false; }
-    if (window.rafraichirPhotosCarte && liste.some((p) => p.mini)) window.rafraichirPhotosCarte(true);
+    if (faites && window.rafraichirPhotosCarte) window.rafraichirPhotosCarte();
   }
 
   // Appelé par app.js quand l'organisateur touche la carte pendant un placement

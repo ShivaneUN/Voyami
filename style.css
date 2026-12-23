@@ -757,3 +757,4 @@ body.carte-grande .carte-fond { top: auto; bottom: calc(70px + env(safe-area-ins
 .visionneuse .vis-pos-orga { display: none !important; }
 .vis-prec, .vis-suiv { z-index: 3; }
 .vis-haut .vis-titre { flex: 1; } .vis-haut:not(:has(.vis-jour-haut:not([hidden]))) { padding-right: 68px; }
+.vis-vignette { background: #3a3a3a; }
