@@ -307,7 +307,10 @@
         <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
       <div class="vis-titre"><strong id="visEtape"></strong><small id="visPos" aria-live="polite"></small></div>
-      <span class="vis-place"></span>
+      <label class="vis-jour vis-jour-haut" id="visJourBloc" hidden>
+        <span>Jour</span>
+        <select id="visJour"></select>
+      </label>
     </div>
     <div class="vis-mini etat-1" id="visMini">
       <div class="vis-mini-carte" id="visMiniCarte" aria-label="Position de la photo sur la carte"></div>
@@ -322,6 +325,7 @@
         <svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true"><path d="M3 2l6 7-6 7" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
     </div>
+    <div class="vis-pied">
     <div class="vis-legende-bloc">
       <p class="vis-legende" id="visLegende"></p>
       <input type="text" class="vis-legende-saisie" id="visLegendeIn" maxlength="140" placeholder="Ajouter une légende…" aria-label="Légende de la photo" hidden>
@@ -343,11 +347,6 @@
       </button>
     </div>
     <div class="vis-vignettes" id="visVignettes"></div>
-    <div class="vis-bas">
-      <label class="vis-jour" id="visJourBloc" hidden>
-        <span>Jour</span>
-        <select id="visJour"></select>
-      </label>
     </div>
     <div class="vis-feuille" id="visFeuille" hidden role="dialog" aria-label="Commentaires">
       <button type="button" class="vis-feuille-poignee" id="visFeuillePoignee" aria-label="Fermer les commentaires"><span></span></button>

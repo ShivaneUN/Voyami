@@ -737,3 +737,23 @@ body.carte-grande .carte-fond { top: auto; bottom: calc(70px + env(safe-area-ins
 .vis-action-icone[aria-pressed="true"] { background: var(--or); color: var(--texte); }
 .vis-action-icone[aria-pressed="true"] svg path { fill: none; }
 .vis-actions { flex-wrap: wrap; gap: 10px; }
+
+/* ---------- Photo en grand : la photo prend toute la place, tout le reste est posé par-dessus ---------- */
+.vis-scene { position: absolute; inset: 0; padding: 0; z-index: 0; }
+.vis-haut { position: absolute; top: 0; left: 0; right: 0; z-index: 5; background: rgba(0, 0, 0, 0.45); }
+.vis-mini { position: absolute; left: 0; right: 0; top: calc(64px + env(safe-area-inset-top)); z-index: 4; }
+.vis-pied { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; background: rgba(0, 0, 0, 0.42); padding-bottom: env(safe-area-inset-bottom); }
+.vis-pied .vis-vignettes { padding: 6px 12px 10px; }
+.vis-pied .vis-vignette { width: 38px; height: 38px; border-radius: 8px; }
+.vis-legende-bloc { padding-top: 8px; }
+.vis-actions { padding: 6px 12px 2px; gap: 8px; flex-wrap: nowrap; }
+.vis-action { height: 34px; min-width: 0; padding: 0 12px; gap: 5px; font-size: 13px; background: rgba(255, 255, 255, 0.2); }
+.vis-action svg { width: 18px; height: 18px; }
+.vis-action-icone { min-width: 40px; padding: 0 10px; }
+.vis-jour-haut { width: auto; font-size: 12px; gap: 5px; }
+.vis-jour-haut span { display: none; }
+.vis-jour-haut select { min-height: 32px; font-size: 12px; max-width: 120px; background: rgba(255, 255, 255, 0.2); color: #fff; }
+.vis-place { display: none; }
+.visionneuse .vis-pos-orga { display: none !important; }
+.vis-prec, .vis-suiv { z-index: 3; }
+.vis-haut .vis-titre { flex: 1; } .vis-haut:not(:has(.vis-jour-haut:not([hidden]))) { padding-right: 68px; }
